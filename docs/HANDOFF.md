@@ -1,0 +1,57 @@
+# vn-vat-invoice 接手紀錄
+
+## 專案定位與地區標記
+- **產品名稱**：VN VAT & Household Tax（越南 VAT 8%/10% 與個體戶稅 / Thuế GTGT & Hộ Kinh Doanh VN）
+- **Slug / Repo**：`vn-vat-invoice` / `peterkuo/vn-vat-invoice`（**待 GH 發布員統一建倉、推送、啟用 Pages 與投遞 directory-queue**）
+- **地區分類**：**(A) 類硬法規／硬格式地區限定 App**，ISO 3166-1 alpha-2 地區代碼：**`VN`**（公開清單 `webApps` 標記 `data-region="VN"`）。
+- **語系政策**：Beta 期產品內文 UI 提供 `vi` + `en`（其餘首選語系回退 `en`）；`tools/directory-names.json` 已填齊全 18 語系簡短名稱並附越南地區標示（轉正式版前依 `languages.md` 補齊 18 語系 UI）。
+- **目前版本**：`v001 · Beta`（`version.js` 為 `v001`，頁首純文字低調顯示 `v001 · Beta by TaiOne`）。
+
+## 核心功能與雙導流規範
+- **VAT 發票計算（`calc.js`）**：支援 `8%`（臨時減稅，2025/07/01–2026/12/31）、`10%`（標準／排除產業）、`5%`（民生必需），雙向「未稅 → 含稅」與「含稅 → 反推未稅與稅額」。
+- **個體戶（Hộ kinh doanh）定額稅率**：依 Thông tư 40/2021/TT-BTC 提供 `1.5%`（1.0% GTGT + 0.5% TNCN）、`4.5%`（3.0% GTGT + 1.5% TNCN）、`7.0%`（5.0% GTGT + 2.0% TNCN），支援「20% GTGT 減免開關」（NĐ 174/2025/NĐ-CP → `1.3%` / `3.9%` / `6.0%`）、雙向「營收 → 稅額與實拿」及「目標實拿 → 反推報價」，並顯示「若為月營收 ×12 是否超過 2026 年 5 億 VND 免稅門檻」提示。
+- **雙導流按鈕**：
+  - `#moreApps` 固定置於「？」彈窗底部（`#feedback` 旁），指向 `https://peterkuo.github.io/webApps/`，主頁無該連結。
+  - `#share` 依 R053 純個人試算工具分流置於「？」彈窗頂端。
+
+## 預覽編號與離線單檔
+- 執行 `node tools/icons.mjs` 產生 180/192/512 PNG 圖示、`node tools/prepare-preview.mjs` 確認 `v001` 並建置 `offline.html`。
+- `offline.html` 為單檔零 CDN 離線包，僅保留 `#moreApps` 與 `#feedback` 精確白名單外部連結，含完整 MIT License。
+
+## 本機預覽、測試與共用庫品質閘門指令
+```sh
+node tools/icons.mjs
+node tools/prepare-preview.mjs
+node --test tools/verify.mjs
+node tools/preview.mjs
+```
+共用庫品質閘門（於 `C:\projects\webApp` 執行）：
+```sh
+node C:\projects\webApp\webapp-kit\tools\stability-lint.mjs vn-vat-invoice --strict
+node C:\projects\webApp\webapp-kit\tools\stability-smoke.mjs vn-vat-invoice
+```
+
+## GitHub 儲存庫、Pages 與公開目錄狀態
+- **本機 Git**：已初始化 `main` 分支並完成乾淨本機提交（`v001 · Beta`）。
+- **待辦（GH 單線解耦）**：**待 GH 發布員統一建倉（`peterkuo/vn-vat-invoice`，Public）、推送 `main`、啟用 GitHub Pages（`main` `/` 根目錄）與投遞 `directory-queue`（標註 `data-region="VN"`、`Beta` 標籤）**。
+- **預計 Pages 正式網址**：`https://peterkuo.github.io/vn-vat-invoice/`
+- **Local 測試清單**：已透過 `catalog.mjs --add vn-vat-invoice "VN VAT & Household Tax"` 登記。
+
+## 已測項目與結果
+- `node tools/icons.mjs`：PASS（產出 180/192/512 PNG）
+- `node tools/prepare-preview.mjs`：PASS（`v001`，建置 `offline.html`）
+- `node --test tools/verify.mjs`：19/19 PASS（含 `calc.js` 8%/10%/5% 含未稅、Hộ kinh doanh 1.5%/4.5%/7.0% 與 20% 減免、反推與 500M 門檻邊界、`(A)` 類 `vi`+`en` 語系回退、18 語 `directory-names.json`、雙導流白名單與 SW 一致性）
+- `node C:\projects\webApp\webapp-kit\tools\stability-lint.mjs vn-vat-invoice --strict`：PASS（0 error, 0 warn）
+- `node C:\projects\webApp\webapp-kit\tools\stability-smoke.mjs vn-vat-invoice`：PASS（5/5 gates）
+- 無頭 Edge 深度手機互動與 `file://offline.html` 巡檢（`390x844`）：PASS（0 console/pageerror、0 水平溢位、0 裁切或遮擋、手機按鈕全數 ≥ 44×44px）
+
+## 免責與法規常數依據
+- 主畫面結果區與「？」說明頁均明示「僅供本機試算參考，非正式法律／稅務／財務意見」。
+- 法規依據：
+  - **Nghị quyết 204/2025/QH15** & **Nghị định 174/2025/NĐ-CP**：2025/07/01–2026/12/31 調降 10% VAT 至 8%（及適用範圍／排除項目、個體戶 GTGT 比率減 20%）。
+  - **Thông tư 40/2021/TT-BTC**：Hộ kinh doanh 分業定額稅率 1.5% / 4.5% / 7.0%。
+  - **Luật Thuế GTGT 48/2024/QH15** & **Luật 149/2025/QH15**：個體戶年營收免稅門檻由 2025 年 100M VND 調整為 2026/01/01 起 500M VND/年。
+
+## 已知限制與下一步
+- 轉正式版（移除 `Beta`）前需補齊全 18 語系 UI（`locales.js`）與 5 角色黑盒假人驗貨（Persona QA）。
+- 待 GH 發布員排隊建倉、推送、啟用 Pages 並投遞 `directory-queue`。

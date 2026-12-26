@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="Vietnam VAT (8% relief / 10% / 5%) inclusive/exclusive &amp; Hộ kinh doanh household tax (1.5% / 4.5% / 7%) offline calculator.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="VN VAT &amp; Household Tax">
+  <meta property="og:description" content="Calculate Vietnam 8%/10%/5% VAT invoices and 1.5%/4.5%/7% Hộ kinh doanh taxes offline.">
+  <title>VN VAT &amp; Household Tax</title>
+  <!-- web:head -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/app-192.png">
+  <link rel="apple-touch-icon" href="./icons/app-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./version.js"></script>
+  <script defer src="./locales.js"></script>
+  <script defer src="./calc.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./site.js"></script>
+  <script defer src="./download.js"></script>
+  <script defer src="./versions.js"></script>
+  <!-- /web:head -->
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <div class="brand">
+        <div class="title-row">
+          <strong id="appTitle">VN VAT &amp; Household Tax</strong>
+          <span class="region-badge" data-text="regionBadge">VN Only</span>
+        </div>
+        <span class="ver-wrap" dir="ltr">
+          <small id="version"></small>
+          <small class="beta-tag">· Beta</small>
+          <small class="byline">by TaiOne</small>
+        </span>
+      </div>
+      <div class="top-actions">
+        <select id="language" aria-label="Language"></select>
+        <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+
+    <div class="mode-tabs" role="tablist" aria-label="Tax mode">
+      <button type="button" class="mode-tab" data-mode="vat" aria-pressed="true" data-text="modeVat">VAT Invoice (8% / 10% / 5%)</button>
+      <button type="button" class="mode-tab" data-mode="hkd" aria-pressed="false" data-text="modeHkd">Household Tax (1.5% / 4.5% / 7%)</button>
+    </div>
+
+    <section class="card hero-card" aria-live="polite">
+      <div class="hero-head">
+        <span id="heroLabel" class="label">Total incl. VAT</span>
+        <span id="statusPill" class="status-pill">8% Relief (07/2025–12/2026)</span>
+      </div>
+      <div class="hero-metric">
+        <output id="heroOutput" dir="ltr">0 ₫</output>
+      </div>
+      <div id="heroSub" class="sub-metric" dir="ltr"></div>
+
+      <div id="breakdownGrid" class="breakdown-grid">
+        <div class="bd-cell">
+          <span id="bdLabel1">Pre-tax</span>
+          <strong id="bdVal1" class="num" dir="ltr">0 ₫</strong>
+        </div>
+        <div class="bd-cell">
+          <span id="bdLabel2">VAT (8%)</span>
+          <strong id="bdVal2" class="num" dir="ltr">0 ₫</strong>
+        </div>
+        <div class="bd-cell">
+          <span id="bdLabel3">Total incl. VAT</span>
+          <strong id="bdVal3" class="num accent-text" dir="ltr">0 ₫</strong>
+        </div>
+        <div id="bdCell4" class="bd-cell" hidden>
+          <span id="bdLabel4">Net kept</span>
+          <strong id="bdVal4" class="num accent-text" dir="ltr">0 ₫</strong>
+        </div>
+      </div>
+
+      <p id="thresholdHint" class="threshold-hint" hidden></p>
+    </section>
+
+    <section class="card controls-card">
+      <div class="field">
+        <label for="amountInput" class="label" data-text="amountLabel">Amount (VND)</label>
+        <div class="stepper">
+          <button id="amountDown" type="button" aria-label="-500k">−500k</button>
+          <input id="amountInput" type="number" inputmode="numeric" min="0" max="1000000000000" step="100000" value="10000000">
+          <button id="amountUp" type="button" aria-label="+500k">+500k</button>
+        </div>
+        <small id="amountEquiv" class="muted num" dir="ltr"></small>
+        <div class="preset-row" role="group" aria-label="Quick amounts">
+          <button type="button" class="preset-btn" data-preset="1000000">1M</button>
+          <button type="button" class="preset-btn" data-preset="5000000">5M</button>
+          <button type="button" class="preset-btn" data-preset="10000000">10M</button>
+          <button type="button" class="preset-btn" data-preset="50000000">50M</button>
+          <button type="button" class="preset-btn" data-preset="100000000">100M</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label" data-text="dirLabel">Calculation direction</span>
+        <div class="dir-row" role="group">
+          <button id="dirBtnA" type="button" class="dir-btn" data-dir="a" aria-pressed="true">Excl. → Incl. (+VAT)</button>
+          <button id="dirBtnB" type="button" class="dir-btn" data-dir="b" aria-pressed="false">Incl. → Excl. (Extract)</button>
+        </div>
+      </div>
+
+      <div id="vatGroup" class="field">
+        <span class="label" data-text="vatRateLabel">VAT rate</span>
+        <div class="rate-grid" role="group">
+          <button type="button" class="seg-btn" data-vat="8" aria-pressed="true">
+            <strong>8%</strong>
+            <small data-text="vat8Sub">Relief (Res. 204)</small>
+          </button>
+          <button type="button" class="seg-btn" data-vat="10" aria-pressed="false">
+            <strong>10%</strong>
+            <small data-text="vat10Sub">Standard / Excluded</small>
+          </button>
+          <button type="button" class="seg-btn" data-vat="5" aria-pressed="false">
+            <strong>5%</strong>
+            <small data-text="vat5Sub">Essential goods</small>
+          </button>
+        </div>
+      </div>
+
+      <div id="hkdGroup" class="field" hidden>
+        <span class="label" data-text="hkdSectorLabel">Household business sector (Circ. 40)</span>
+        <div class="rate-grid" role="group">
+          <button type="button" class="seg-btn" data-sector="goods" aria-pressed="true">
+            <strong id="sectorRateGoods">1.5%</strong>
+            <small data-text="sectorGoods">Goods / Retail</small>
+            <small id="sectorSubGoods" class="sub-rate">1.0% VAT + 0.5% PIT</small>
+          </button>
+          <button type="button" class="seg-btn" data-sector="prod" aria-pressed="false">
+            <strong id="sectorRateProd">4.5%</strong>
+            <small data-text="sectorProd">Prod. / Transport</small>
+            <small id="sectorSubProd" class="sub-rate">3.0% VAT + 1.5% PIT</small>
+          </button>
+          <button type="button" class="seg-btn" data-sector="service" aria-pressed="false">
+            <strong id="sectorRateService">7.0%</strong>
+            <small data-text="sectorService">Services / F&amp;B</small>
+            <small id="sectorSubService" class="sub-rate">5.0% VAT + 2.0% PIT</small>
+          </button>
+        </div>
+        <button id="hkdReliefBtn" type="button" class="relief-toggle" aria-pressed="false">
+          <svg class="check-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path class="tick" d="M7.5 12.5l3 3 6-6.5"/></svg>
+          <span data-text="hkdReliefLabel">Apply 20% VAT reduction (Decree 174/2025/ND-CP)</span>
+        </button>
+      </div>
+
+      <div class="action-row">
+        <button id="copySummary" type="button" class="btn-secondary">
+          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span data-text="copySummary">Copy summary</span>
+        </button>
+        <button id="resetBtn" type="button" class="btn-ghost" data-text="reset">Reset</button>
+      </div>
+      <p id="disclaimerShort" class="disclaimer" data-text="disclaimerShort"></p>
+    </section>
+  </main>
+
+  <dialog aria-labelledby="guide">
+    <form method="dialog">
+      <h2 id="guide" data-text="help">Help &amp; Tax Rules</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+    <button id="share" type="button" data-text="share">Share</button>
+
+    <section class="help-section">
+      <h3 data-text="rulesHeading">Vietnam 2025–2026 Legal Basis</h3>
+      <p data-text="rulesVatNote"></p>
+      <p data-text="rulesHkdNote"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="regionHeading">Applicable Region &amp; Disclaimer</h3>
+      <p data-text="regionNotice"></p>
+    </section>
+
+    <!-- web:install -->
+    <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
+    <p data-text="browserUpdates"></p>
+    <span id="updateStatus" role="status"></span>
+    <a id="offline" href="./offline.html" download="vn-vat-invoice.html">
+      <span data-text="download">Download offline HTML</span> <small dir="ltr">Ctrl+S · ⌘S</small>
+    </a>
+    <p data-text="downloadHelp"></p>
+    <details id="versions">
+      <summary data-text="pastTitle">Version history</summary>
+      <div class="current-version"><span data-text="pastCurrent">Current version</span> <bdi id="activeVersion" dir="ltr"></bdi></div>
+      <p data-text="pastHint"></p>
+      <p id="versionNotice" role="status" hidden></p>
+      <ul id="pastVersions"></ul>
+      <button id="allVersions" type="button" data-text="pastAll" hidden>Show all versions</button>
+    </details>
+    <h3>iPhone / iPad</h3>
+    <p data-text="installApple"></p>
+    <h3>Android</h3>
+    <p data-text="installAndroid"></p>
+    <!-- /web:install -->
+
+    <footer>
+      <p data-text="author"></p>
+      <div class="footer-links">
+        <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">More apps by TaiOne ↗</a>
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=vn-vat-invoice&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
+      </div>
+    </footer>
+  </dialog>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="undoBtn" type="button" hidden data-text="undo">Undo</button>
+  </div>
+</body>
+</html>
