@@ -526,6 +526,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
   opacity: 0;
   transition: opacity .18s ease;
 }
+#toast:not(:popover-open):not(.show) { display: none }
 #toast:popover-open, #toast.show { opacity: 1 }
 #toast.has-action { pointer-events: auto }
 #undoBtn[hidden] { display: none }

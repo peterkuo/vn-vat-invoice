@@ -251,12 +251,12 @@ function render() {
     el('statusPill').textContent = v.ratePct === 8 ? t.pillVat8 : v.ratePct === 10 ? t.pillVat10 : t.pillVat5;
     el('heroOutput').textContent = formatVnd(v.direction === 'excl' ? v.total : v.preTax);
     el('heroSub').textContent = t.heroSubVat
-      .replace('{rate}', String(v.ratePct))
-      .replace('{vat}', formatVnd(v.vat));
+      .replaceAll('{rate}', String(v.ratePct))
+      .replaceAll('{vat}', formatVnd(v.vat));
 
     el('bdLabel1').textContent = t.bdPreTax;
     el('bdVal1').textContent = formatVnd(v.preTax);
-    el('bdLabel2').textContent = t.bdVat.replace('{rate}', String(v.ratePct));
+    el('bdLabel2').textContent = t.bdVat.replaceAll('{rate}', String(v.ratePct));
     el('bdVal2').textContent = formatVnd(v.vat);
     el('bdLabel3').textContent = t.bdTotal;
     el('bdVal3').textContent = formatVnd(v.total);

@@ -38,6 +38,7 @@ node C:\projects\webApp\webapp-kit\tools\stability-smoke.mjs vn-vat-invoice
 - **Local 測試清單**：已透過 `catalog.mjs --add vn-vat-invoice "VN VAT & Household Tax"` 登記。
 
 ## 已測項目與結果
+- **Wave 3 底線修繕（2026-12-27，維持 `v001 · Beta` 待首發 `pending_gh_publisher`）**：補齊 `#toast:not(:popover-open):not(.show) { display: none }`（R098/R154），並將 `{rate}`／`{vat}` 改為 `.replaceAll()`（R128/R149）；重建 `offline.html`。
 - `node tools/icons.mjs`：PASS（產出 180/192/512 PNG）
 - `node tools/prepare-preview.mjs`：PASS（`v001`，建置 `offline.html`）
 - `node --test tools/verify.mjs`：19/19 PASS（含 `calc.js` 8%/10%/5% 含未稅、Hộ kinh doanh 1.5%/4.5%/7.0% 與 20% 減免、反推與 500M 門檻邊界、`(A)` 類 `vi`+`en` 語系回退、18 語 `directory-names.json`、雙導流白名單與 SW 一致性）
