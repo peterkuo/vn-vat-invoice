@@ -1,9 +1,24 @@
 'use strict';
 
+// Annual review is a maintenance checkpoint, not a statutory sunset.
+const LAW_META = Object.freeze({
+  region: 'VN',
+  taxYear: 2026,
+  effectiveFrom: '2025-07-01',
+  reviewDue: '2026-12-31',
+  authority: "Quốc hội · 204/2025/QH15",
+  officialUrl: 'https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-204-2025-qh15-ve-giam-thue-gia-tri-gia-tang-119250628082120511.htm'
+});
+
+function needsLawReview(now = new Date()) {
+  // Both jurisdictions use UTC+7, including at the year boundary.
+  return new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10) > LAW_META.reviewDue;
+}
+
 // Vietnam VAT Invoice (8% relief / 10% standard / 5% essential) &
 // Household Business (Ho kinh doanh) flat VAT + PIT calculation engine.
 // Based on Resolution 204/2025/QH15, Decree 174/2025/ND-CP, Circular 40/2021/TT-BTC,
-// Law on VAT 48/2024/QH15 & Law 149/2025/QH15. All amounts in VND (integer).
+// Decrees 68/2026 and 141/2026 (annual threshold). All amounts in VND (integer).
 
 const VAT_RATES = [8, 10, 5];
 const MAX_VND = 1_000_000_000_000;
@@ -15,7 +30,7 @@ const HKD_SECTORS = Object.freeze({
 });
 
 const THRESHOLD_2025_VND = 100_000_000;
-const THRESHOLD_2026_VND = 500_000_000;
+const THRESHOLD_2026_VND = 1_000_000_000;
 
 function clampAmount(val, fallback = 10_000_000) {
   const n = Number(val);
@@ -37,7 +52,6 @@ function normalizeConfig(input = {}) {
 function calculateVat(amountInput, rateInput = 8, dir = 'excl') {
   const amount = clampAmount(amountInput, 0);
   const ratePct = VAT_RATES.includes(Number(rateInput)) ? Number(rateInput) : 8;
-  const rate = ratePct / 100;
   const direction = dir === 'incl' ? 'incl' : 'excl';
 
   let preTax = 0;
@@ -46,11 +60,11 @@ function calculateVat(amountInput, rateInput = 8, dir = 'excl') {
 
   if (direction === 'excl') {
     preTax = amount;
-    vat = Math.round(preTax * rate);
+    vat = Math.round(preTax * ratePct / 100);
     total = preTax + vat;
   } else {
     total = amount;
-    preTax = Math.round(total / (1 + rate));
+    preTax = Math.round(total * 100 / (100 + ratePct));
     vat = total - preTax;
   }
 
@@ -76,20 +90,22 @@ function getHkdRates(sectorInput = 'goods', applyRelief = false) {
 function calculateHkd(amountInput, sectorInput = 'goods', dir = 'gross', applyRelief = false) {
   const amount = clampAmount(amountInput, 0);
   const rates = getHkdRates(sectorInput, applyRelief);
-  const vatRate = rates.vatPct / 100;
-  const pitRate = rates.pitPct / 100;
-  const totalRate = rates.totalPct / 100;
   const direction = dir === 'net' ? 'net' : 'gross';
-
-  let gross = 0;
-  if (direction === 'gross') {
-    gross = amount;
-  } else {
-    gross = totalRate < 1 ? Math.round(amount / (1 - totalRate)) : amount;
+  // Integer thousandths keep half-dong ties exact for all supported rates.
+  const vatUnits = Math.round(rates.vatPct * 10);
+  const pitUnits = Math.round(rates.pitPct * 10);
+  const tax = (quote, units) => Math.round(quote * units / 1000);
+  let gross = amount;
+  if (direction === 'net') {
+    // Together the two rounded taxes differ from their exact sum by at most 1.
+    // Start at the lower bound and choose the first quote that hits the target.
+    const retained = 1000 - vatUnits - pitUnits;
+    gross = Math.max(0, Math.ceil((amount - 1) * 1000 / retained));
+    while (gross - tax(gross, vatUnits) - tax(gross, pitUnits) < amount) gross++;
   }
 
-  const vat = Math.round(gross * vatRate);
-  const pit = Math.round(gross * pitRate);
+  const vat = tax(gross, vatUnits);
+  const pit = tax(gross, pitUnits);
   const totalTax = vat + pit;
   const net = Math.max(0, gross - totalTax);
   const annualized = gross * 12;
@@ -118,6 +134,7 @@ function evaluateCalculation(input) {
 
 if (typeof module !== 'undefined') {
   module.exports = {
+    LAW_META, needsLawReview,
     VAT_RATES,
     HKD_SECTORS,
     THRESHOLD_2025_VND,

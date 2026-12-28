@@ -100,7 +100,22 @@ function formatShortVnd(amount, code) {
   return amount + ' ₫';
 }
 
+function updateLawNotice() {
+  const banner = el('lawWarning');
+  banner.hidden = !needsLawReview();
+  banner.textContent = currentLang() === 'en'
+    ? 'Review due. Check the latest official guidance before using these estimates.'
+    : 'Đã đến hạn rà soát. Hãy kiểm tra thông báo chính thức mới nhất trước khi dùng kết quả.';
+  for (const node of document.querySelectorAll('.law-source')) {
+    node.textContent = LAW_META.taxYear + ' · ' + LAW_META.authority;
+    node.title = LAW_META.officialUrl;
+  }
+}
+document.addEventListener('visibilitychange', updateLawNotice);
+window.addEventListener('pageshow', updateLawNotice);
+
 function translate() {
+  updateLawNotice();
   const code = currentLang();
   const t = messages[code];
   document.documentElement.lang = code;
@@ -289,7 +304,7 @@ function render() {
     el('bdVal4').textContent = formatVnd(h.net);
 
     const hint = el('thresholdHint');
-    const annualStr = formatShortVnd(h.annualized, code);
+    const annualStr = formatVnd(h.annualized);
     hint.textContent = (h.below2026ThresholdMonthly ? t.thresholdUnder : t.thresholdOver)
       .replace('{annual}', annualStr);
     hint.classList.toggle('is-over', !h.below2026ThresholdMonthly);
@@ -298,7 +313,9 @@ function render() {
   // Input sync
   const amountInput = el('amountInput');
   if (document.activeElement !== amountInput) amountInput.value = String(state.amount);
-  el('amountEquiv').textContent = t.amountEquiv
+  document.querySelector('.hero-card').hidden = false;
+  el('copySummary').disabled = false;
+  el('amountEquiv').textContent = state.amount < 1000 ? formatVnd(state.amount) : t.amountEquiv
     .replace('{vnd}', Math.round(state.amount).toLocaleString('en-US'))
     .replace('{short}', formatShortVnd(state.amount, code));
 }
@@ -356,15 +373,14 @@ function updateAmount(next) {
 el('amountDown').onclick = () => updateAmount(Math.max(0, state.amount - 500_000));
 el('amountUp').onclick = () => updateAmount(state.amount + 500_000);
 el('amountInput').oninput = () => {
-  const raw = el('amountInput').value.trim();
-  if (raw === '') {
-    updateAmount(0);
+  if (!el('amountInput').validity.valid) {
+    document.querySelector('.hero-card').hidden = true;
+    el('copySummary').disabled = true;
+    el('amountEquiv').textContent = '0–1,000,000,000,000 VND · Δ 1';
     return;
   }
-  const v = Number(raw);
-  if (Number.isFinite(v) && v >= 0) updateAmount(v);
+  updateAmount(el('amountInput').valueAsNumber);
 };
-el('amountInput').onblur = () => { el('amountInput').value = String(state.amount); };
 
 for (const btn of document.querySelectorAll('[data-preset]')) {
   btn.onclick = () => updateAmount(Number(btn.dataset.preset));
@@ -394,7 +410,7 @@ el('copySummary').onclick = async () => {
       .replace('{pitPct}', String(h.pitPct))
       .replace('{pit}', formatVnd(h.pit))
       .replace('{totalTax}', formatVnd(h.totalTax))
-      .replace('{net}', formatVnd(h.net));
+      .replace('{net}', formatVnd(h.net)) + '\n' + el('thresholdHint').textContent;
   }
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {

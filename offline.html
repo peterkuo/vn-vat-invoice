@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html data-region="VN" lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -34,12 +34,12 @@
 [hidden] { display: none !important }
 
 /* Keep the backdrop full-bleed and the header below the upper blur. */
-:root { --top-gap: 40px }
+:root { --top-gap: 16px }
 @supports (height: 1svh) {
-  :root { --top-gap: clamp(40px, 6svh, 72px) }
+  :root { --top-gap: clamp(12px, 2svh, 24px) }
 }
 @media (max-height: 500px) {
-  :root { --top-gap: 28px }
+  :root { --top-gap: 10px }
 }
 
 body {
@@ -48,6 +48,7 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
 }
 
@@ -55,6 +56,7 @@ main {
   width: min(100%, 46rem);
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-content: start;
 }
@@ -167,6 +169,7 @@ button:active { filter: brightness(0.92) }
   border-radius: var(--radius);
   padding: 14px 16px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
 }
@@ -229,6 +232,7 @@ button:active { filter: brightness(0.92) }
   border-radius: 10px;
   padding: 8px 10px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
 }
@@ -265,6 +269,7 @@ button:active { filter: brightness(0.92) }
 
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   min-width: 0;
 }
@@ -563,6 +568,38 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
     scroll-behavior: auto !important;
   }
 }
+
+#lawWarning {
+  margin: 0;
+  padding: 8px 12px;
+  color: #644607;
+  background: #fff2bf;
+  border-radius: 10px;
+  font-size: .9rem;
+}
+.law-source { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere }
+dialog #language { width: 100%; margin-block: 6px }
+input, output, .num { min-width: 0; font-variant-numeric: tabular-nums }
+output, .num { overflow-wrap: anywhere }
+.topbar { flex-wrap: nowrap }
+.brand { flex: 1 }
+@media (max-width: 600px) {
+  :root { --top-gap: 10px }
+  .title-row { gap: 4px; flex-wrap: nowrap }
+  .title-row strong { font-size: clamp(.87rem, 4vw, 1rem); line-height: 1.15 }
+  .region-badge { display: none }
+  .card { padding: 12px; gap: 9px }
+}
+@media (min-width: 980px) {
+  main {
+    width: min(100%, 73rem);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .topbar, #lawWarning, .mode-tabs { grid-column: 1 / -1 }
+  .hero-card { grid-column: 1 }
+  .controls-card { grid-column: 2 }
+}
 </style>
 </head>
 <body>
@@ -580,14 +617,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
         </span>
       </div>
       <div class="top-actions">
-        <select id="language" aria-label="Language"></select>
         <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
       </div>
     </header>
+    <p id="lawWarning" role="status" hidden></p>
 
     <div class="mode-tabs" role="tablist" aria-label="Tax mode">
       <button type="button" class="mode-tab" data-mode="vat" aria-pressed="true" data-text="modeVat">VAT Invoice (8% / 10% / 5%)</button>
-      <button type="button" class="mode-tab" data-mode="hkd" aria-pressed="false" data-text="modeHkd">Household Tax (1.5% / 4.5% / 7%)</button>
+      <button type="button" class="mode-tab" data-mode="hkd" aria-pressed="false" data-text="modeHkd">Household quotes</button>
     </div>
 
     <section class="card hero-card" aria-live="polite">
@@ -627,7 +664,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
         <label for="amountInput" class="label" data-text="amountLabel">Amount (VND)</label>
         <div class="stepper">
           <button id="amountDown" type="button" aria-label="-500k">−500k</button>
-          <input id="amountInput" type="number" inputmode="numeric" min="0" max="1000000000000" step="100000" value="10000000">
+          <input size="1" id="amountInput" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required value="10000000">
           <button id="amountUp" type="button" aria-label="+500k">+500k</button>
         </div>
         <small id="amountEquiv" class="muted num" dir="ltr"></small>
@@ -667,7 +704,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
       </div>
 
       <div id="hkdGroup" class="field" hidden>
-        <span class="label" data-text="hkdSectorLabel">Household business sector (Circ. 40)</span>
+        <span class="label" data-text="hkdSectorLabel">Sector · flat-rate illustration</span>
         <div class="rate-grid" role="group">
           <button type="button" class="seg-btn" data-sector="goods" aria-pressed="true">
             <strong id="sectorRateGoods">1.5%</strong>
@@ -681,7 +718,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
           </button>
           <button type="button" class="seg-btn" data-sector="service" aria-pressed="false">
             <strong id="sectorRateService">7.0%</strong>
-            <small data-text="sectorService">Services / F&amp;B</small>
+            <small data-text="sectorService">Services</small>
             <small id="sectorSubService" class="sub-rate">5.0% VAT + 2.0% PIT</small>
           </button>
         </div>
@@ -699,6 +736,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
         <button id="resetBtn" type="button" class="btn-ghost" data-text="reset">Reset</button>
       </div>
       <p id="disclaimerShort" class="disclaimer" data-text="disclaimerShort"></p>
+      <small class="law-source"></small>
     </section>
   </main>
 
@@ -707,6 +745,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
       <h2 id="guide" data-text="help">Help &amp; Tax Rules</h2>
       <button id="close" aria-label="Close">×</button>
     </form>
+    <select id="language" aria-label="Language"></select>
     <button id="share" type="button" data-text="share">Share</button>
 
     <section class="help-section">
@@ -718,6 +757,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere }
     <section class="help-section">
       <h3 data-text="regionHeading">Applicable Region &amp; Disclaimer</h3>
       <p data-text="regionNotice"></p>
+      <small class="law-source"></small>
     </section>
 
     <p data-text="fixedVersion"></p>
@@ -774,10 +814,10 @@ const messages = {
     "help": "Help & Tax Rules",
     "close": "Close",
     "modeVat": "VAT Invoice (8% / 10% / 5%)",
-    "modeHkd": "Household Tax (1.5% / 4.5% / 7%)",
+    "modeHkd": "Household quotes",
     "heroVatExcl": "Total incl. VAT",
     "heroVatIncl": "Pre-tax amount",
-    "heroHkdGross": "Total tax (VAT + PIT)",
+    "heroHkdGross": "Quote · VAT + PIT before exemptions",
     "heroHkdNet": "Gross invoice needed",
     "heroSubVat": "VAT ({rate}%): {vat}",
     "heroSubHkdGross": "Net kept: {net} ({pct}% tax)",
@@ -793,8 +833,8 @@ const messages = {
     "bdHkdVat": "VAT ({pct}%)",
     "bdHkdPit": "PIT ({pct}%)",
     "bdNetKept": "Net kept",
-    "thresholdUnder": "If monthly: {annual}/yr ≤ 500M VND (2026 exempt threshold)",
-    "thresholdOver": "If monthly: {annual}/yr > 500M VND (taxable in 2026)",
+    "thresholdUnder": "If monthly: {annual}/yr ≤ 1B VND. Exempt in 2026. The quote above ignores exemptions.",
+    "thresholdOver": "If monthly: {annual}/yr > 1B VND. Quote only. Actual PIT depends on annual deductions and method.",
     "amountLabel": "Amount (VND)",
     "amountEquiv": "= {vnd} ₫ · {short}",
     "dirLabel": "Calculation direction",
@@ -806,14 +846,14 @@ const messages = {
     "vat8Sub": "Relief (Res. 204)",
     "vat10Sub": "Standard / Excluded",
     "vat5Sub": "Essential goods",
-    "hkdSectorLabel": "Household business sector (Circ. 40)",
+    "hkdSectorLabel": "Sector · flat-rate illustration",
     "sectorGoods": "Goods / Retail",
     "sectorGoodsSub": "1.0% VAT + 0.5% PIT",
     "sectorGoodsRelief": "0.8% VAT + 0.5% PIT",
     "sectorProd": "Prod. / Transport",
     "sectorProdSub": "3.0% VAT + 1.5% PIT",
     "sectorProdRelief": "2.4% VAT + 1.5% PIT",
-    "sectorService": "Services / F&B",
+    "sectorService": "Services",
     "sectorServiceSub": "5.0% VAT + 2.0% PIT",
     "sectorServiceRelief": "4.0% VAT + 2.0% PIT",
     "hkdReliefLabel": "Apply 20% VAT reduction (Decree 174/2025/ND-CP)",
@@ -826,7 +866,7 @@ const messages = {
     "disclaimerShort": "Local estimate only (Vietnam 2025–2026 rules). Not official tax, legal, or accounting advice.",
     "rulesHeading": "Vietnam 2025–2026 Legal Basis",
     "rulesVatNote": "VAT 8% temporary reduction applies from July 1, 2025 through December 31, 2026 under National Assembly Resolution 204/2025/QH15 and Decree 174/2025/ND-CP (replacing 10% for eligible goods/services; telecom, finance, banking, real estate, metals/mining, and special consumption items remain 10% or statutory rates).",
-    "rulesHkdNote": "Household business (Hộ kinh doanh) flat percentage-on-revenue rates follow Circular 40/2021/TT-BTC: 1.5% (goods distribution), 4.5% (production, transport, construction with materials), and 7.0% (services, F&B, construction without materials). Under Decree 174/2025/ND-CP, eligible invoices receive a 20% reduction on the VAT portion (total 1.3% / 3.9% / 6.0%). Annual exempt revenue threshold: 100M VND (2025) → 500M VND from Jan 1, 2026 (Law 48/2024/QH15 & Law 149/2025/QH15).",
+    "rulesHkdNote": "Use these rates for a quote on a fully taxable transaction. They do not calculate annual liability. From 1 Jan 2026, annual turnover up to VND 1 billion is exempt under Decrees 68 and 141/2026/NĐ-CP. Check eligibility, PIT deductions and the required accounting method separately.",
     "regionHeading": "Applicable Region & Disclaimer",
     "regionNotice": "Strictly built for Vietnam (VN) VAT invoices and Hộ kinh doanh tax estimation. Calculations run 100% locally on your device for reference only and do not constitute official tax, legal, or financial advice. Confirm invoice eligibility and declarations with your local tax authority (Cơ quan thuế) or accountant.",
     "share": "Share",
@@ -858,7 +898,7 @@ const messages = {
     "updated": "Update saved. It will apply next time you open the app.",
     "updateFailed": "Update failed. Try again when online.",
     "summaryVatTemplate": "VN VAT Invoice ({rate}% · {dir})\nPre-tax: {preTax}\nVAT ({rate}%): {vat}\nTotal incl. VAT: {total}",
-    "summaryHkdTemplate": "VN Household Tax ({sector} · {pct}%)\nGross revenue: {gross}\nVAT ({vatPct}%): {vat}\nPIT ({pitPct}%): {pit}\nTotal tax: {totalTax}\nNet kept: {net}"
+    "summaryHkdTemplate": "VN quote before exemptions ({sector} · {pct}%)\nGross revenue: {gross}\nVAT ({vatPct}%): {vat}\nPIT ({pitPct}%): {pit}\nTotal tax: {totalTax}\nNet kept: {net}"
   },
   "vi": {
     "name": "Tiếng Việt",
@@ -869,10 +909,10 @@ const messages = {
     "help": "Hướng dẫn & Quy định thuế",
     "close": "Đóng",
     "modeVat": "Hóa đơn GTGT (8% / 10% / 5%)",
-    "modeHkd": "Hộ kinh doanh (1.5% / 4.5% / 7%)",
+    "modeHkd": "Báo giá hộ kinh doanh",
     "heroVatExcl": "Tổng thanh toán (gồm VAT)",
     "heroVatIncl": "Giá chưa gồm VAT",
-    "heroHkdGross": "Tổng thuế phải nộp (GTGT + TNCN)",
+    "heroHkdGross": "Báo giá · GTGT + TNCN trước miễn giảm",
     "heroHkdNet": "Doanh thu cần xuất hóa đơn",
     "heroSubVat": "Thuế GTGT ({rate}%): {vat}",
     "heroSubHkdGross": "Thực nhận: {net} (thuế {pct}%)",
@@ -888,8 +928,8 @@ const messages = {
     "bdHkdVat": "GTGT ({pct}%)",
     "bdHkdPit": "TNCN ({pct}%)",
     "bdNetKept": "Thực nhận",
-    "thresholdUnder": "Nếu theo tháng: {annual}/năm ≤ 500 triệu (ngưỡng miễn thuế 2026)",
-    "thresholdOver": "Nếu theo tháng: {annual}/năm > 500 triệu (vượt ngưỡng 2026)",
+    "thresholdUnder": "Nếu theo tháng: {annual}/năm ≤ 1 tỷ, được miễn năm 2026. Báo giá trên chưa áp dụng miễn thuế.",
+    "thresholdOver": "Nếu theo tháng: {annual}/năm > 1 tỷ. Báo giá chưa tính giảm trừ và phương pháp tính TNCN thực tế.",
     "amountLabel": "Số tiền (VNĐ)",
     "amountEquiv": "= {vnd} ₫ · {short}",
     "dirLabel": "Chiều tính",
@@ -901,14 +941,14 @@ const messages = {
     "vat8Sub": "Giảm thuế (NQ 204)",
     "vat10Sub": "Chuẩn / Loại trừ",
     "vat5Sub": "Thiết yếu",
-    "hkdSectorLabel": "Ngành nghề Hộ kinh doanh (TT 40)",
+    "hkdSectorLabel": "Ngành nghề · minh họa theo tỷ lệ",
     "sectorGoods": "Bán buôn / Bán lẻ",
     "sectorGoodsSub": "1.0% GTGT + 0.5% TNCN",
     "sectorGoodsRelief": "0.8% GTGT + 0.5% TNCN",
     "sectorProd": "Sản xuất / Vận tải",
     "sectorProdSub": "3.0% GTGT + 1.5% TNCN",
     "sectorProdRelief": "2.4% GTGT + 1.5% TNCN",
-    "sectorService": "Dịch vụ / Ăn uống",
+    "sectorService": "Dịch vụ",
     "sectorServiceSub": "5.0% GTGT + 2.0% TNCN",
     "sectorServiceRelief": "4.0% GTGT + 2.0% TNCN",
     "hkdReliefLabel": "Áp dụng giảm 20% mức tỷ lệ GTGT (NĐ 174/2025/NĐ-CP)",
@@ -921,7 +961,7 @@ const messages = {
     "disclaimerShort": "Chỉ dùng tham khảo trên thiết bị (quy định VN 2025–2026), không phải tư vấn thuế hay pháp lý chính thức.",
     "rulesHeading": "Căn cứ pháp lý Việt Nam 2025–2026",
     "rulesVatNote": "Thuế GTGT 8% áp dụng từ 01/07/2025 đến hết 31/12/2026 theo Nghị quyết 204/2025/QH15 và Nghị định 174/2025/NĐ-CP (giảm từ 10% xuống 8% cho nhóm hàng hóa, dịch vụ đủ điều kiện; viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản, kim loại, khai khoáng và hàng chịu thuế TTĐB giữ mức 10% hoặc theo quy định).",
-    "rulesHkdNote": "Tỷ lệ thuế khoán / kê khai của Hộ kinh doanh theo Thông tư 40/2021/TT-BTC: 1.5% (phân phối, cung cấp hàng hóa), 4.5% (sản xuất, vận tải, dịch vụ gắn với hàng hóa, xây dựng có bao thầu NVL), 7.0% (dịch vụ, ăn uống, xây dựng không bao thầu NVL). Khi áp dụng giảm 20% tỷ lệ GTGT theo NĐ 174/2025/NĐ-CP, tổng tỷ lệ lần lượt còn 1.3% / 3.9% / 6.0%. Ngưỡng doanh thu miễn thuế: 100 triệu/năm (2025) → nâng lên 500 triệu/năm từ 01/01/2026 (Luật 48/2024/QH15 & Luật 149/2025/QH15).",
+    "rulesHkdNote": "Tỷ lệ chỉ dùng để báo giá cho giao dịch chịu thuế toàn phần. Từ 01/01/2026, doanh thu năm không quá 1 tỷ đồng được miễn theo NĐ 68 và 141/2026/NĐ-CP. Cần xác định riêng khoản giảm trừ, phương pháp tính và nghĩa vụ thuế cả năm.",
     "regionHeading": "Phạm vi áp dụng & Miễn trừ trách nhiệm",
     "regionNotice": "Thiết kế riêng cho hóa đơn GTGT và thuế Hộ kinh doanh tại Việt Nam (VN). Mọi tính toán chạy hoàn toàn ngoại tuyến trên máy, chỉ mang tính tham khảo và không thay thế tư vấn thuế, kế toán hoặc pháp lý chính thức. Vui lòng đối chiếu với Cơ quan thuế hoặc kế toán khi kê khai.",
     "share": "Chia sẻ",
@@ -953,7 +993,7 @@ const messages = {
     "updated": "Bản cập nhật sẽ có hiệu lực khi mở ứng dụng lần tới.",
     "updateFailed": "Không thể cập nhật. Hãy kiểm tra kết nối và thử lại.",
     "summaryVatTemplate": "Hóa đơn GTGT VN ({rate}% · {dir})\nChưa VAT: {preTax}\nVAT ({rate}%): {vat}\nTổng thanh toán: {total}",
-    "summaryHkdTemplate": "Thuế Hộ kinh doanh VN ({sector} · {pct}%)\nDoanh thu: {gross}\nGTGT ({vatPct}%): {vat}\nTNCN ({pitPct}%): {pit}\nTổng thuế: {totalTax}\nThực nhận: {net}"
+    "summaryHkdTemplate": "Báo giá trước miễn giảm ({sector} · {pct}%)\nDoanh thu: {gross}\nGTGT ({vatPct}%): {vat}\nTNCN ({pitPct}%): {pit}\nTổng thuế: {totalTax}\nThực nhận: {net}"
   }
 };
 
@@ -973,10 +1013,25 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
 <script>
 'use strict';
 
+// Annual review is a maintenance checkpoint, not a statutory sunset.
+const LAW_META = Object.freeze({
+  region: 'VN',
+  taxYear: 2026,
+  effectiveFrom: '2025-07-01',
+  reviewDue: '2026-12-31',
+  authority: "Quốc hội · 204/2025/QH15",
+  officialUrl: 'https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-204-2025-qh15-ve-giam-thue-gia-tri-gia-tang-119250628082120511.htm'
+});
+
+function needsLawReview(now = new Date()) {
+  // Both jurisdictions use UTC+7, including at the year boundary.
+  return new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10) > LAW_META.reviewDue;
+}
+
 // Vietnam VAT Invoice (8% relief / 10% standard / 5% essential) &
 // Household Business (Ho kinh doanh) flat VAT + PIT calculation engine.
 // Based on Resolution 204/2025/QH15, Decree 174/2025/ND-CP, Circular 40/2021/TT-BTC,
-// Law on VAT 48/2024/QH15 & Law 149/2025/QH15. All amounts in VND (integer).
+// Decrees 68/2026 and 141/2026 (annual threshold). All amounts in VND (integer).
 
 const VAT_RATES = [8, 10, 5];
 const MAX_VND = 1_000_000_000_000;
@@ -988,7 +1043,7 @@ const HKD_SECTORS = Object.freeze({
 });
 
 const THRESHOLD_2025_VND = 100_000_000;
-const THRESHOLD_2026_VND = 500_000_000;
+const THRESHOLD_2026_VND = 1_000_000_000;
 
 function clampAmount(val, fallback = 10_000_000) {
   const n = Number(val);
@@ -1010,7 +1065,6 @@ function normalizeConfig(input = {}) {
 function calculateVat(amountInput, rateInput = 8, dir = 'excl') {
   const amount = clampAmount(amountInput, 0);
   const ratePct = VAT_RATES.includes(Number(rateInput)) ? Number(rateInput) : 8;
-  const rate = ratePct / 100;
   const direction = dir === 'incl' ? 'incl' : 'excl';
 
   let preTax = 0;
@@ -1019,11 +1073,11 @@ function calculateVat(amountInput, rateInput = 8, dir = 'excl') {
 
   if (direction === 'excl') {
     preTax = amount;
-    vat = Math.round(preTax * rate);
+    vat = Math.round(preTax * ratePct / 100);
     total = preTax + vat;
   } else {
     total = amount;
-    preTax = Math.round(total / (1 + rate));
+    preTax = Math.round(total * 100 / (100 + ratePct));
     vat = total - preTax;
   }
 
@@ -1049,20 +1103,22 @@ function getHkdRates(sectorInput = 'goods', applyRelief = false) {
 function calculateHkd(amountInput, sectorInput = 'goods', dir = 'gross', applyRelief = false) {
   const amount = clampAmount(amountInput, 0);
   const rates = getHkdRates(sectorInput, applyRelief);
-  const vatRate = rates.vatPct / 100;
-  const pitRate = rates.pitPct / 100;
-  const totalRate = rates.totalPct / 100;
   const direction = dir === 'net' ? 'net' : 'gross';
-
-  let gross = 0;
-  if (direction === 'gross') {
-    gross = amount;
-  } else {
-    gross = totalRate < 1 ? Math.round(amount / (1 - totalRate)) : amount;
+  // Integer thousandths keep half-dong ties exact for all supported rates.
+  const vatUnits = Math.round(rates.vatPct * 10);
+  const pitUnits = Math.round(rates.pitPct * 10);
+  const tax = (quote, units) => Math.round(quote * units / 1000);
+  let gross = amount;
+  if (direction === 'net') {
+    // Together the two rounded taxes differ from their exact sum by at most 1.
+    // Start at the lower bound and choose the first quote that hits the target.
+    const retained = 1000 - vatUnits - pitUnits;
+    gross = Math.max(0, Math.ceil((amount - 1) * 1000 / retained));
+    while (gross - tax(gross, vatUnits) - tax(gross, pitUnits) < amount) gross++;
   }
 
-  const vat = Math.round(gross * vatRate);
-  const pit = Math.round(gross * pitRate);
+  const vat = tax(gross, vatUnits);
+  const pit = tax(gross, pitUnits);
   const totalTax = vat + pit;
   const net = Math.max(0, gross - totalTax);
   const annualized = gross * 12;
@@ -1091,6 +1147,7 @@ function evaluateCalculation(input) {
 
 if (typeof module !== 'undefined') {
   module.exports = {
+    LAW_META, needsLawReview,
     VAT_RATES,
     HKD_SECTORS,
     THRESHOLD_2025_VND,
@@ -1208,7 +1265,22 @@ function formatShortVnd(amount, code) {
   return amount + ' ₫';
 }
 
+function updateLawNotice() {
+  const banner = el('lawWarning');
+  banner.hidden = !needsLawReview();
+  banner.textContent = currentLang() === 'en'
+    ? 'Review due. Check the latest official guidance before using these estimates.'
+    : 'Đã đến hạn rà soát. Hãy kiểm tra thông báo chính thức mới nhất trước khi dùng kết quả.';
+  for (const node of document.querySelectorAll('.law-source')) {
+    node.textContent = LAW_META.taxYear + ' · ' + LAW_META.authority;
+    node.title = LAW_META.officialUrl;
+  }
+}
+document.addEventListener('visibilitychange', updateLawNotice);
+window.addEventListener('pageshow', updateLawNotice);
+
 function translate() {
+  updateLawNotice();
   const code = currentLang();
   const t = messages[code];
   document.documentElement.lang = code;
@@ -1397,7 +1469,7 @@ function render() {
     el('bdVal4').textContent = formatVnd(h.net);
 
     const hint = el('thresholdHint');
-    const annualStr = formatShortVnd(h.annualized, code);
+    const annualStr = formatVnd(h.annualized);
     hint.textContent = (h.below2026ThresholdMonthly ? t.thresholdUnder : t.thresholdOver)
       .replace('{annual}', annualStr);
     hint.classList.toggle('is-over', !h.below2026ThresholdMonthly);
@@ -1406,7 +1478,9 @@ function render() {
   // Input sync
   const amountInput = el('amountInput');
   if (document.activeElement !== amountInput) amountInput.value = String(state.amount);
-  el('amountEquiv').textContent = t.amountEquiv
+  document.querySelector('.hero-card').hidden = false;
+  el('copySummary').disabled = false;
+  el('amountEquiv').textContent = state.amount < 1000 ? formatVnd(state.amount) : t.amountEquiv
     .replace('{vnd}', Math.round(state.amount).toLocaleString('en-US'))
     .replace('{short}', formatShortVnd(state.amount, code));
 }
@@ -1464,15 +1538,14 @@ function updateAmount(next) {
 el('amountDown').onclick = () => updateAmount(Math.max(0, state.amount - 500_000));
 el('amountUp').onclick = () => updateAmount(state.amount + 500_000);
 el('amountInput').oninput = () => {
-  const raw = el('amountInput').value.trim();
-  if (raw === '') {
-    updateAmount(0);
+  if (!el('amountInput').validity.valid) {
+    document.querySelector('.hero-card').hidden = true;
+    el('copySummary').disabled = true;
+    el('amountEquiv').textContent = '0–1,000,000,000,000 VND · Δ 1';
     return;
   }
-  const v = Number(raw);
-  if (Number.isFinite(v) && v >= 0) updateAmount(v);
+  updateAmount(el('amountInput').valueAsNumber);
 };
-el('amountInput').onblur = () => { el('amountInput').value = String(state.amount); };
 
 for (const btn of document.querySelectorAll('[data-preset]')) {
   btn.onclick = () => updateAmount(Number(btn.dataset.preset));
@@ -1502,7 +1575,7 @@ el('copySummary').onclick = async () => {
       .replace('{pitPct}', String(h.pitPct))
       .replace('{pit}', formatVnd(h.pit))
       .replace('{totalTax}', formatVnd(h.totalTax))
-      .replace('{net}', formatVnd(h.net));
+      .replace('{net}', formatVnd(h.net)) + '\n' + el('thresholdHint').textContent;
   }
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {

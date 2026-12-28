@@ -87,16 +87,18 @@ test('calculation engine accuracy across VAT 8%/10%/5% and Ho kinh doanh 1.5%/4.
   assert.equal(quote.totalTax, 700_000);
   assert.equal(quote.net, 9_300_000);
 
-  // Boundary & threshold checks (0, negative, NaN, 500M VND 2026 threshold)
+  // Boundary & threshold checks (0, negative, NaN, 1B VND 2026 threshold, Decree 141/2026)
   const zero = calc.calculateVat(0, 8, 'incl');
   assert.equal(zero.total, 0);
   assert.equal(zero.vat, 0);
   assert.equal(calc.clampAmount(-500), 0);
   assert.equal(calc.clampAmount(NaN, 123), 123);
   const under500 = calc.calculateHkd(40_000_000, 'goods', 'gross', false);
-  assert.equal(under500.below2026ThresholdMonthly, true); // 40M * 12 = 480M <= 500M
+  assert.equal(under500.below2026ThresholdMonthly, true); // 40M * 12 = 480M <= 1B
   const over500 = calc.calculateHkd(45_000_000, 'goods', 'gross', false);
-  assert.equal(over500.below2026ThresholdMonthly, false); // 45M * 12 = 540M > 500M
+  assert.equal(over500.below2026ThresholdMonthly, true); // 540M now qualifies
+  assert.equal(calc.calculateHkd(83_333_333).below2026ThresholdMonthly, true);
+  assert.equal(calc.calculateHkd(83_333_334).below2026ThresholdMonthly, false);
 });
 
 test('one portable file with same version, full license, and strict external whitelist', () => {
