@@ -5,11 +5,11 @@
 - **Slug / Repo**：`vn-vat-invoice` / `peterkuo/vn-vat-invoice`（**待 GH 發布員統一建倉、推送、啟用 Pages 與投遞 directory-queue**）
 - **地區分類**：**(A) 類硬法規／硬格式地區限定 App**，ISO 3166-1 alpha-2 地區代碼：**`VN`**（公開清單 `webApps` 標記 `data-region="VN"`）。
 - **語系政策**：Beta 期產品內文 UI 提供 `vi` + `en`（其餘首選語系回退 `en`）；`tools/directory-names.json` 已填齊全 18 語系簡短名稱並附越南地區標示（轉正式版前依 `languages.md` 補齊 18 語系 UI）。
-- **目前版本**：`v001 · Beta`（`version.js` 為 `v001`，頁首純文字低調顯示 `v001 · Beta by TaiOne`）。
+- **目前版本**：`v002 · Beta`（`version.js` 為 `v002`，頁首純文字低調顯示 `v002 · Beta by TaiOne`，計算核心由 `calculator-kit` 驅動）。
 
 ## 核心功能與雙導流規範
-- **VAT 發票計算（`calc.js`）**：支援 `8%`（臨時減稅，2025/07/01–2026/12/31）、`10%`（標準／排除產業）、`5%`（民生必需），雙向「未稅 → 含稅」與「含稅 → 反推未稅與稅額」。
-- **個體戶（Hộ kinh doanh）定額稅率**：依 Thông tư 40/2021/TT-BTC 提供 `1.5%`（1.0% GTGT + 0.5% TNCN）、`4.5%`（3.0% GTGT + 1.5% TNCN）、`7.0%`（5.0% GTGT + 2.0% TNCN），支援「20% GTGT 減免開關」（NĐ 174/2025/NĐ-CP → `1.3%` / `3.9%` / `6.0%`）、雙向「營收 → 稅額與實拿」及「目標實拿 → 反推報價」，並顯示「若為月營收 ×12 是否超過 2026 年 5 億 VND 免稅門檻」提示。
+- **VAT 發票計算（`calc.js` → `calculator-kit`）**：支援 `8%`（臨時減稅，2025/07/01–2026/12/31）、`10%`（標準／排除產業）、`5%`（民生必需），雙向「未稅 → 含稅」與「含稅 → 反推未稅與稅額」。
+- **個體戶（Hộ kinh doanh）定額稅率**：依 Thông tư 40/2021/TT-BTC 提供 `1.5%`（1.0% GTGT + 0.5% TNCN）、`4.5%`（3.0% GTGT + 1.5% TNCN）、`7.0%`（5.0% GTGT + 2.0% TNCN），支援「20% GTGT 減免開關」（NĐ 174/2025/NĐ-CP → `1.3%` / `3.9%` / `6.0%`）、雙向「營收 → 稅額與實拿」及「目標實拿 → 反推報價」，並顯示「若為月營收 ×12 是否超過 2026 年 10 億 VND（NĐ 141/2026/NĐ-CP）免稅門檻」提示。
 - **雙導流按鈕**：
   - `#moreApps` 固定置於「？」彈窗底部（`#feedback` 旁），指向 `https://peterkuo.github.io/webApps/`，主頁無該連結。
   - `#share` 依 R053 純個人試算工具分流置於「？」彈窗頂端。
@@ -56,6 +56,13 @@ node C:\projects\webApp\webapp-kit\tools\stability-smoke.mjs vn-vat-invoice
 ## 已知限制與下一步
 - 轉正式版（移除 `Beta`）前需補齊全 18 語系 UI（`locales.js`）與 5 角色黑盒假人驗貨（Persona QA）。
 - 待 GH 發布員排隊建倉、推送、啟用 Pages 並投遞 `directory-queue`。
+
+## 2026-12-29 · v002 Beta · calculator-kit R&D 3 首款正式同位取代（待確認提交）
+
+- **架構換代（零業務退步）**：計算核心由手寫 `calc.js` 同位升級為 `calculator-kit v1.0.0`（根目錄 `calc-kit.js`＋`calc-descriptor.js`，單庫自足驗證閉包位於 `tools/calculator-kit/`、`tools/oracles/index.json`、`tools/batch-profile.json`、`tools/batch-probes.mjs`），保留全部既有 `LAW_META`、`calculateVat`、`calculateHkd`、`evaluateCalculation` 相容介面與越南 2025–2026 法規參數。
+- **四方對拍與狀態無損遷移**：通過 **15,680 組四方對拍**（獨立手算 Oracle × 舊版 v001 封存基準 × Kit ESM × 升級後 `calc.js` 零差異）；`vn-vat-invoice.state.v1` 自動無損升級至 `v2` 並同步維護 `v1` 鏡像以支援無損回退，遇損毀或未來版號 `v2` 絕不覆寫並提供顯式復原橫幅。
+- **介面與類試算表能力升級**：新增算式與法定 `HALF_UP` 1 盾取整追溯列、UTF-8 BOM＋防公式注入 CSV 下載、有效快照門控之 A4 單欄列印報表（`@media print` 自動展開算式與免責聲明）、50 步 Undo/Redo（含 `Ctrl/Cmd+Z`）與剪貼簿受限時之可選取 `<textarea>` 複製備援；收斂手機 `390×844` 版面高度，頂列 `44px` 且首屏免捲動即可切換全部 VAT 稅率（消除 v001 之 P2 捲動問題）。
+- **驗收結果**：`prepare-preview.mjs` 進版 `v002` 並重建 `offline.html`；`verify.mjs`＋`regression.test.mjs` **22/22 PASS**；R230 `batch-regression.mjs vn-vat-invoice` **5/5 PASS（含 `hkdServiceNetInverse`）**；`check-browser-policy` **PASS**；`stability-lint --strict --print-report` **0 error, 0 warn**；`stability-smoke` **8/8 gates PASS**；Chrome CDP 桌機／手機／A4 列印／`file://offline.html` 實測與截圖通過。
 
 ## 2026-12-28 · v001 Beta · VN 首發前修繕（待獨立複驗與 GH 發布員）
 

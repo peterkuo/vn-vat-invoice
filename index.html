@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./version.js"></script>
   <script defer src="./locales.js"></script>
+  <script defer src="./calc-kit.js"></script>
+  <script defer src="./calc-descriptor.js"></script>
   <script defer src="./calc.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./site.js"></script>
@@ -39,17 +41,29 @@
         </span>
       </div>
       <div class="top-actions">
+        <button id="undoStepBtn" type="button" class="icon-btn" aria-label="Undo" disabled>↶</button>
+        <button id="redoStepBtn" type="button" class="icon-btn" aria-label="Redo" disabled>↷</button>
         <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
       </div>
     </header>
     <p id="lawWarning" role="status" hidden></p>
+    <div id="storageBanner" class="ck-banner ck-banner-danger" role="status" hidden>
+      <span data-text="storageRecoveryMsg">Saved settings belong to a newer or unreadable format. Running on safe defaults.</span>
+      <button id="recoverStorageBtn" type="button" class="icon-btn" data-text="storageRecoverBtn">Reset saved data</button>
+    </div>
 
     <div class="mode-tabs" role="tablist" aria-label="Tax mode">
       <button type="button" class="mode-tab" data-mode="vat" aria-pressed="true" data-text="modeVat">VAT Invoice (8% / 10% / 5%)</button>
       <button type="button" class="mode-tab" data-mode="hkd" aria-pressed="false" data-text="modeHkd">Household quotes</button>
     </div>
 
-    <section class="card hero-card" aria-live="polite">
+    <section id="resultCard" class="card hero-card" aria-live="polite">
+      <div class="print-only-header">
+        <h1 data-text="appTitle">VN VAT &amp; Household Tax</h1>
+        <p data-text="printSubtitle">Vietnam VAT Invoice &amp; Household Business Tax Worksheet (2025–2026)</p>
+        <p id="printMeta" dir="ltr"></p>
+      </div>
+
       <div class="hero-head">
         <span id="heroLabel" class="label">Total incl. VAT</span>
         <span id="statusPill" class="status-pill">8% Relief (07/2025–12/2026)</span>
@@ -79,6 +93,26 @@
       </div>
 
       <p id="thresholdHint" class="threshold-hint" hidden></p>
+
+      <details id="formulaTrace" class="ck-trace">
+        <summary data-text="traceSummary">Formula &amp; statutory rounding</summary>
+        <ul class="ck-trace-list">
+          <li>
+            <span data-text="traceRuleLabel">Active rule pack</span>
+            <strong id="traceRuleVal" dir="ltr">vn-2025h2-2026</strong>
+          </li>
+          <li>
+            <span data-text="traceRoundingLabel">Statutory rounding</span>
+            <strong data-text="traceRoundingVal">Nearest 1 VND (HALF_UP)</strong>
+          </li>
+          <li>
+            <span data-text="traceFormulaLabel">Calculation formula</span>
+            <strong id="traceFormulaVal" dir="ltr">VAT = round(preTax × 8 / 100)</strong>
+          </li>
+        </ul>
+      </details>
+
+      <p class="print-only-disclaimer" data-text="disclaimerShort"></p>
     </section>
 
     <section class="card controls-card">
@@ -90,6 +124,7 @@
           <button id="amountUp" type="button" aria-label="+500k">+500k</button>
         </div>
         <small id="amountEquiv" class="muted num" dir="ltr"></small>
+        <p id="amountError" class="field-error" role="alert" data-text="amountInvalidHint" hidden>Enter an integer between 0 and 1,000,000,000,000 VND (step 1).</p>
         <div class="preset-row" role="group" aria-label="Quick amounts">
           <button type="button" class="preset-btn" data-preset="1000000">1M</button>
           <button type="button" class="preset-btn" data-preset="5000000">5M</button>
@@ -151,12 +186,23 @@
       </div>
 
       <div class="action-row">
-        <button id="copySummary" type="button" class="btn-secondary">
+        <button id="copySummary" type="button" class="btn-primary-soft">
           <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           <span data-text="copySummary">Copy summary</span>
         </button>
+        <button id="exportCsvBtn" type="button" class="btn-secondary" data-text="exportCsv">CSV</button>
+        <button id="printBtn" type="button" class="btn-secondary" data-text="printSheet">Print / PDF</button>
         <button id="resetBtn" type="button" class="btn-ghost" data-text="reset">Reset</button>
       </div>
+
+      <div id="copyFallbackBox" class="ck-copy-fallback" hidden>
+        <div class="ck-copy-fallback-head">
+          <small class="label" data-text="copyManualHint">Clipboard restricted — press Ctrl+C / Copy below:</small>
+          <button id="closeCopyFallbackBtn" type="button" class="icon-btn" data-text="closeCopyBox">Hide</button>
+        </div>
+        <textarea id="copyFallbackArea" readonly rows="4" aria-label="Copy summary fallback"></textarea>
+      </div>
+
       <p id="disclaimerShort" class="disclaimer" data-text="disclaimerShort"></p>
       <small class="law-source"></small>
     </section>

@@ -1,18 +1,33 @@
 'use strict';
 
 const el = id => document.getElementById(id);
-const storageKey = 'vn-vat-invoice.language';
-const stateKey = 'vn-vat-invoice.state.v1';
+const langStorageKey = 'vn-vat-invoice.language';
 const language = el('language');
 const dialog = document.querySelector('dialog');
 const toast = el('toast');
 const toastText = el('toastText');
 const undoBtn = el('undoBtn');
+const undoStepBtn = el('undoStepBtn');
+const redoStepBtn = el('redoStepBtn');
+const storageBanner = el('storageBanner');
+const recoverStorageBtn = el('recoverStorageBtn');
+const resultCard = el('resultCard');
+const amountInput = el('amountInput');
+const amountDownBtn = el('amountDown');
+const amountUpBtn = el('amountUp');
+const amountError = el('amountError');
+const copySummaryBtn = el('copySummary');
+const exportCsvBtn = el('exportCsvBtn');
+const printBtn = el('printBtn');
+const resetBtn = el('resetBtn');
+const copyFallbackBox = el('copyFallbackBox');
+const copyFallbackArea = el('copyFallbackArea');
+const closeCopyFallbackBtn = el('closeCopyFallbackBtn');
 
-const DEFAULT_STATE = Object.freeze({
-  schemaVersion: 1,
+const DEFAULT_V2_STATE = Object.freeze({
+  schemaVersion: 2,
   mode: 'vat',
-  amount: 10_000_000,
+  amount: '10000000',
   vatRate: 8,
   vatDir: 'excl',
   hkdSector: 'goods',
@@ -20,13 +35,323 @@ const DEFAULT_STATE = Object.freeze({
   hkdRelief: false
 });
 
-let state = loadState();
-let lastUndoSnapshot = null;
+// P1-02B: Both validateV2 and v2ToConfig use the exact same strict parser `parseAmountMinorStrict`!
+function isValidV2State(s) {
+  if (!s || typeof s !== 'object' || s.schemaVersion !== 2) return false;
+  if (s.mode !== 'vat' && s.mode !== 'hkd') return false;
+  if (!VAT_RATES.includes(Number(s.vatRate))) return false;
+  if (s.vatDir !== 'excl' && s.vatDir !== 'incl') return false;
+  if (!Object.hasOwn(HKD_SECTORS, s.hkdSector)) return false;
+  if (s.hkdDir !== 'gross' && s.hkdDir !== 'net') return false;
+  if (typeof s.hkdRelief !== 'boolean') return false;
+  return parseAmountMinorStrict(s.amount).ok;
+}
+
+function v2ToConfig(v2) {
+  const amtCheck = parseAmountMinorStrict(v2?.amount);
+  return normalizeConfig({
+    mode: v2?.mode,
+    amount: amtCheck.ok ? amtCheck.value : Number(DEFAULT_V2_STATE.amount),
+    vatRate: Number(v2?.vatRate),
+    vatDir: v2?.vatDir,
+    hkdSector: v2?.hkdSector,
+    hkdDir: v2?.hkdDir,
+    hkdRelief: Boolean(v2?.hkdRelief)
+  });
+}
+
+function configToV2(cfg) {
+  return {
+    schemaVersion: 2,
+    mode: cfg.mode,
+    amount: String(cfg.amount),
+    vatRate: cfg.vatRate,
+    vatDir: cfg.vatDir,
+    hkdSector: cfg.hkdSector,
+    hkdDir: cfg.hkdDir,
+    hkdRelief: Boolean(cfg.hkdRelief)
+  };
+}
+
+const storageCtrl = CalculatorKit.createRevisionSafeStorage({
+  appId: 'vn-vat-invoice',
+  defaultState: DEFAULT_V2_STATE,
+  validateV2: isValidV2State,
+  transformV1ToV2(v1) {
+    if (!v1 || typeof v1 !== 'object') return null;
+    const amtCheck = parseAmountMinorStrict(v1.amount);
+    if (!amtCheck.ok) return null;
+    const cfg = normalizeConfig({ ...v1, amount: amtCheck.value });
+    return configToV2(cfg);
+  },
+  projectV2ToV1(v2) {
+    if (!isValidV2State(v2)) return { lossless: false, v1State: null };
+    const cfg = v2ToConfig(v2);
+    return {
+      lossless: true,
+      v1State: {
+        schemaVersion: 1,
+        ...cfg
+      }
+    };
+  }
+});
+
+const initialLoad = storageCtrl.load();
+let state = v2ToConfig(initialLoad.state);
+// P1-01: Keep rawAmount strictly separate from validated state so toggling rate/mode/dir/relief NEVER resurrects a stale answer!
+let rawAmount = String(state.amount);
+let lastEval = null;
+let lastResetUndoSnapshot = null;
+let storageBannerMode = initialLoad.needsRecovery ? initialLoad.status : null;
+let inspectedOrphanLockRaw = null;
 let toastTimer = 0;
+
+const historyStack = CalculatorKit.createHistoryStack({
+  limit: 50,
+  initial: { ...state, rawAmount }
+});
+
+let choice = matchLanguage(new URLSearchParams(location.search).get('lang'));
+try { choice ||= matchLanguage(localStorage.getItem(langStorageKey)); } catch {}
+el('version').textContent = RELEASE;
+language.add(new Option('', 'auto'));
+for (const [code, text] of Object.entries(messages)) language.add(new Option(text.name, code));
+
+function currentLang() {
+  return choice || detectLanguage(navigator.languages, navigator.language);
+}
+
+function syncStorageBannerUi() {
+  if (!storageBanner) return;
+  const t = messages[currentLang()];
+  if (!storageBannerMode) {
+    storageBanner.hidden = true;
+    return;
+  }
+  storageBanner.hidden = false;
+  const msgSpan = storageBanner.querySelector('span');
+  if (storageBannerMode === 'orphan-lock-confirm') {
+    if (msgSpan) msgSpan.textContent = t.orphanLockConfirmMsg;
+    if (recoverStorageBtn) {
+      recoverStorageBtn.hidden = false;
+      recoverStorageBtn.textContent = t.orphanLockConfirmBtn;
+    }
+    return;
+  }
+  const isExternalConflict =
+    storageBannerMode === 'external-tab-conflict' ||
+    storageBannerMode === 'external-tab-cleared' ||
+    storageBannerMode === 'concurrent-write-locked';
+  if (isExternalConflict) {
+    if (msgSpan) msgSpan.textContent = t.storageConflictMsg;
+    if (recoverStorageBtn) {
+      recoverStorageBtn.hidden = false;
+      recoverStorageBtn.textContent = t.storageReloadBtn;
+    }
+  } else if (storageBannerMode === 'unsupported-future-schema-preserved') {
+    // P0-01: Never overwrite future v3+ schema from a v2 tab!
+    if (msgSpan) msgSpan.textContent = t.storageRecoveryMsg;
+    if (recoverStorageBtn) recoverStorageBtn.hidden = true;
+  } else {
+    if (msgSpan) msgSpan.textContent = t.storageRecoveryMsg;
+    if (recoverStorageBtn) {
+      recoverStorageBtn.hidden = false;
+      recoverStorageBtn.textContent = t.storageRecoverBtn;
+    }
+  }
+}
+
+if (recoverStorageBtn) {
+  recoverStorageBtn.onclick = async () => {
+    if (storageBannerMode === 'concurrent-write-locked') {
+      // P1-A Step 1: Normal button ONLY reloads latest data (NEVER blindly deletes an active foreign lock!).
+      if (storageCtrl.hasWebLocks()) {
+        // Under native Web Locks exclusivity, waiting on Web Lock safely clears only proven dead orphan locks
+        const unlocked = await storageCtrl.unlockOrphanLockAsync();
+        storageBannerMode = unlocked.needsRecovery ? unlocked.status : null;
+        state = v2ToConfig(unlocked.state);
+      } else {
+        const reloaded = storageCtrl.reloadFromExternal();
+        state = v2ToConfig(reloaded.state);
+        const remainingLock = storageCtrl.inspectLockRaw();
+        if (remainingLock !== null) {
+          // Foreign lock still present in non-Web-Locks environment: require explicit Step-2 confirmation that other tabs are closed!
+          inspectedOrphanLockRaw = remainingLock;
+          storageBannerMode = 'orphan-lock-confirm';
+        } else {
+          inspectedOrphanLockRaw = null;
+          storageBannerMode = reloaded.needsRecovery ? reloaded.status : null;
+        }
+      }
+      rawAmount = String(state.amount);
+      amountInput.value = rawAmount;
+      lastResetUndoSnapshot = null;
+      CalculatorKit.clearCopyFallback(copyFallbackBox, copyFallbackArea);
+      historyStack.clear({ ...state, rawAmount });
+      syncStorageBannerUi();
+      render();
+      return;
+    }
+    if (storageBannerMode === 'orphan-lock-confirm') {
+      // P1-A Step 2: User explicitly confirmed other tabs are closed; unlock ONLY if lock matches the inspected snapshot!
+      const unlocked = await storageCtrl.unlockOrphanLockAsync({
+        inspectedLockRaw: inspectedOrphanLockRaw,
+        confirmedOtherTabsClosed: true
+      });
+      inspectedOrphanLockRaw = null;
+      if (!unlocked.unlocked) {
+        storageBannerMode = 'concurrent-write-locked';
+        syncStorageBannerUi();
+        return;
+      }
+      storageBannerMode = unlocked.needsRecovery ? unlocked.status : null;
+      state = v2ToConfig(unlocked.state);
+      rawAmount = String(state.amount);
+      amountInput.value = rawAmount;
+      lastResetUndoSnapshot = null;
+      CalculatorKit.clearCopyFallback(copyFallbackBox, copyFallbackArea);
+      historyStack.clear({ ...state, rawAmount });
+      syncStorageBannerUi();
+      render();
+      return;
+    }
+    if (
+      storageBannerMode === 'external-tab-conflict' ||
+      storageBannerMode === 'external-tab-cleared'
+    ) {
+      const reloaded = storageCtrl.reloadFromExternal();
+      storageBannerMode = reloaded.needsRecovery ? reloaded.status : null;
+      state = v2ToConfig(reloaded.state);
+      rawAmount = String(state.amount);
+      amountInput.value = rawAmount;
+      lastResetUndoSnapshot = null;
+      CalculatorKit.clearCopyFallback(copyFallbackBox, copyFallbackArea);
+      historyStack.clear({ ...state, rawAmount });
+      syncStorageBannerUi();
+      render();
+      return;
+    }
+    const rec = await storageCtrl.recoverToDefaultsAsync({ allowOverwriteFutureSchema: false });
+    if (rec.reason === 'external-tab-recovered' && rec.externalState) {
+      // P0-01B: Another tab already repaired storage and saved valid data; adopt it instead of clobbering!
+      storageBannerMode = null;
+      state = v2ToConfig(rec.externalState);
+      rawAmount = String(state.amount);
+      amountInput.value = rawAmount;
+      lastResetUndoSnapshot = null;
+      CalculatorKit.clearCopyFallback(copyFallbackBox, copyFallbackArea);
+      historyStack.clear({ ...state, rawAmount });
+      syncStorageBannerUi();
+      render();
+      return;
+    }
+    if (!rec.recovered) {
+      storageBannerMode = rec.reason;
+      syncStorageBannerUi();
+      return;
+    }
+    storageBannerMode = null;
+    state = v2ToConfig(rec.state);
+    rawAmount = String(state.amount);
+    amountInput.value = rawAmount;
+    lastResetUndoSnapshot = null;
+    CalculatorKit.clearCopyFallback(copyFallbackBox, copyFallbackArea);
+    historyStack.clear({ ...state, rawAmount });
+    syncStorageBannerUi();
+    if (rec.mirrorSaved === false) {
+      showToast(messages[currentLang()].mirrorSyncWarn, { durationMs: 3200 });
+    }
+    render();
+  };
+}
+
+function syncHistoryButtons() {
+  if (undoStepBtn) undoStepBtn.disabled = !historyStack.canUndo();
+  if (redoStepBtn) redoStepBtn.disabled = !historyStack.canRedo();
+}
+
+let persistSeq = 0;
+function persistValidConfig(cfg) {
+  const seq = ++persistSeq;
+  return storageCtrl.saveAsync(configToV2(cfg)).then(saveRes => {
+    if (seq !== persistSeq) return saveRes;
+    if (!saveRes.saved && saveRes.conflict) {
+      storageBannerMode = saveRes.reason;
+      syncStorageBannerUi();
+    } else if (saveRes.saved) {
+      if (
+        storageBannerMode === 'external-tab-conflict' ||
+        storageBannerMode === 'external-tab-cleared' ||
+        storageBannerMode === 'concurrent-write-locked'
+      ) {
+        storageBannerMode = null;
+        syncStorageBannerUi();
+      }
+      if (saveRes.mirrorSaved === false) {
+        showToast(messages[currentLang()].mirrorSyncWarn, { durationMs: 3200 });
+      }
+    }
+    return saveRes;
+  });
+}
+
+function isAmountInputDomValid() {
+  if (!amountInput || !amountInput.validity) return true;
+  if (amountInput.validity.badInput) return false;
+  return true;
+}
+
+// P1-01: Unified mutation entry point that NEVER discards an invalid rawAmount on option toggles!
+function applyUserMutation({
+  nextOptions = null,
+  nextRawAmount = undefined,
+  pushHistory = true,
+  mergeKey = null,
+  syncInputDom = true,
+  clearResetUndo = true
+} = {}) {
+  if (clearResetUndo) {
+    lastResetUndoSnapshot = null;
+    if (undoBtn) undoBtn.hidden = true;
+    if (toast) toast.classList.remove('has-action');
+  }
+  CalculatorKit.clearCopyFallback(copyFallbackBox, copyFallbackArea);
+
+  if (nextOptions) {
+    state = normalizeConfig({ ...state, ...nextOptions, amount: state.amount });
+  }
+  if (nextRawAmount !== undefined) {
+    rawAmount = String(nextRawAmount);
+    if (syncInputDom) {
+      amountInput.value = rawAmount;
+    }
+  }
+
+  const domOk = nextRawAmount !== undefined ? true : isAmountInputDomValid();
+  const parsedAmt = domOk ? parseAmountMinorStrict(rawAmount) : { ok: false };
+
+  if (parsedAmt.ok) {
+    state = normalizeConfig({ ...state, amount: parsedAmt.value });
+    if (pushHistory) {
+      historyStack.push({ ...state, rawAmount }, 'edit', { mergeKey });
+    }
+    persistValidConfig(state);
+    if (syncInputDom && document.activeElement !== amountInput) {
+      amountInput.value = rawAmount;
+    }
+  } else if (pushHistory) {
+    // Even if user changes mode/rate while amount is invalid, keep rawAmount untouched & do NOT overwrite persisted valid state!
+    historyStack.push({ ...state, rawAmount }, 'draft-invalid', { mergeKey });
+  }
+
+  syncHistoryButtons();
+  render();
+}
 
 function showToast(message, options = {}) {
   if (!toast || !toastText) return;
-  const durationMs = options.durationMs ?? 1800;
+  const durationMs = options.durationMs ?? 1900;
   clearTimeout(toastTimer);
   toastText.textContent = String(message ?? '');
   if (options.canUndo && undoBtn) {
@@ -48,36 +373,6 @@ function showToast(message, options = {}) {
       try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
     }
   }, durationMs);
-}
-
-function loadState() {
-  try {
-    const raw = localStorage.getItem(stateKey);
-    if (!raw) return normalizeConfig(DEFAULT_STATE);
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return normalizeConfig(DEFAULT_STATE);
-    return normalizeConfig(parsed);
-  } catch {
-    return normalizeConfig(DEFAULT_STATE);
-  }
-}
-
-function saveState() {
-  try {
-    localStorage.setItem(stateKey, JSON.stringify({ ...state, schemaVersion: 1 }));
-  } catch {
-    // Ignore storage quota or private mode restrictions cleanly.
-  }
-}
-
-let choice = matchLanguage(new URLSearchParams(location.search).get('lang'));
-try { choice ||= matchLanguage(localStorage.getItem(storageKey)); } catch {}
-el('version').textContent = RELEASE;
-language.add(new Option('', 'auto'));
-for (const [code, text] of Object.entries(messages)) language.add(new Option(text.name, code));
-
-function currentLang() {
-  return choice || detectLanguage(navigator.languages, navigator.language);
 }
 
 function formatVnd(amount) {
@@ -107,7 +402,7 @@ function updateLawNotice() {
     ? 'Review due. Check the latest official guidance before using these estimates.'
     : 'Đã đến hạn rà soát. Hãy kiểm tra thông báo chính thức mới nhất trước khi dùng kết quả.';
   for (const node of document.querySelectorAll('.law-source')) {
-    node.textContent = LAW_META.taxYear + ' · ' + LAW_META.authority;
+    node.textContent = LAW_META.taxYear + ' · ' + LAW_META.authority + ' (≤ ' + LAW_META.reviewDue + ')';
     node.title = LAW_META.officialUrl;
   }
 }
@@ -128,6 +423,9 @@ function translate() {
     const node = el(id);
     if (node) node.setAttribute('aria-label', t[id]);
   }
+  if (undoStepBtn) undoStepBtn.setAttribute('aria-label', t.undoAction);
+  if (redoStepBtn) redoStepBtn.setAttribute('aria-label', t.redoAction);
+  if (exportCsvBtn) exportCsvBtn.setAttribute('aria-label', t.exportCsvAria);
   for (const node of document.querySelectorAll('[data-text]')) {
     const key = node.dataset.text;
     if (Object.hasOwn(t, key)) node.textContent = t[key];
@@ -140,14 +438,15 @@ function translate() {
     const params = new URLSearchParams({ app: 'vn-vat-invoice', v: ver, lang: code });
     fb.setAttribute('href', 'https://peterkuo.github.io/webApps/feedback/?' + params.toString());
   }
+  syncStorageBannerUi();
   render();
 }
 
 language.onchange = () => {
   choice = matchLanguage(language.value);
   try {
-    if (choice) localStorage.setItem(storageKey, choice);
-    else localStorage.removeItem(storageKey);
+    if (choice) localStorage.setItem(langStorageKey, choice);
+    else localStorage.removeItem(langStorageKey);
   } catch {}
   if (location.protocol !== 'file:') {
     const url = new URL(location.href);
@@ -176,27 +475,8 @@ if (shareBtn) {
         if (err && err.name === 'AbortError') return;
       }
     }
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      try {
-        await navigator.clipboard.writeText(summary);
-        showToast(t.shareCopied);
-        return;
-      } catch {}
-    }
-    try {
-      const area = document.createElement('textarea');
-      area.value = summary;
-      area.setAttribute('readonly', '');
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.body.append(area);
-      area.select();
-      const ok = document.execCommand('copy');
-      area.remove();
-      showToast(ok ? t.shareCopied : t.shareFailed);
-    } catch {
-      showToast(t.shareFailed);
-    }
+    const copyRes = await CalculatorKit.copyTextWithFallback(summary);
+    showToast(copyRes.ok ? t.shareCopied : t.shareFailed);
   };
 }
 
@@ -206,13 +486,27 @@ function sectorName(sector, t) {
   return t.sectorGoods;
 }
 
+function setRetractedUi(retracted, errorText = '') {
+  amountInput.setAttribute('aria-invalid', String(retracted));
+  if (amountError) {
+    amountError.hidden = !retracted;
+    if (retracted && errorText) amountError.textContent = errorText;
+  }
+  if (resultCard) resultCard.hidden = retracted;
+  if (copySummaryBtn) copySummaryBtn.disabled = retracted;
+  if (exportCsvBtn) exportCsvBtn.disabled = retracted;
+  if (printBtn) printBtn.disabled = retracted;
+  if (amountDownBtn) amountDownBtn.disabled = retracted;
+  if (amountUpBtn) amountUpBtn.disabled = retracted;
+  if (retracted) {
+    CalculatorKit.clearCopyFallback(copyFallbackBox, copyFallbackArea);
+  }
+}
+
 function render() {
   const code = currentLang();
   const t = messages[code];
-  const evalRes = evaluateCalculation(state);
-  state = evalRes.config;
 
-  // Mode tabs
   for (const btn of document.querySelectorAll('[data-mode]')) {
     btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.mode));
   }
@@ -224,7 +518,6 @@ function render() {
   el('breakdownGrid').classList.toggle('four-cols', isHkd);
   el('thresholdHint').hidden = !isHkd;
 
-  // Direction button labels
   const dirA = el('dirBtnA');
   const dirB = el('dirBtnB');
   if (isHkd) {
@@ -239,7 +532,6 @@ function render() {
     dirB.setAttribute('aria-pressed', String(state.vatDir === 'incl'));
   }
 
-  // Rate / Sector active states
   for (const btn of document.querySelectorAll('[data-vat]')) {
     btn.setAttribute('aria-pressed', String(Number(btn.dataset.vat) === state.vatRate));
   }
@@ -247,7 +539,6 @@ function render() {
     btn.setAttribute('aria-pressed', String(btn.dataset.sector === state.hkdSector));
   }
 
-  // HKD rates display with or without 20% VAT relief
   const goodsRates = getHkdRates('goods', state.hkdRelief);
   const prodRates = getHkdRates('prod', state.hkdRelief);
   const servRates = getHkdRates('service', state.hkdRelief);
@@ -259,7 +550,38 @@ function render() {
   el('sectorSubService').textContent = state.hkdRelief ? t.sectorServiceRelief : t.sectorServiceSub;
   el('hkdReliefBtn').setAttribute('aria-pressed', String(state.hkdRelief));
 
-  // Hero & Breakdown
+  // Evaluate rawAmount strictly via CalculatorKit — NEVER bypass rawAmount!
+  const domOk = isAmountInputDomValid();
+  const parsedAmt = domOk ? parseAmountMinorStrict(rawAmount) : { ok: false };
+  for (const btn of document.querySelectorAll('[data-preset]')) {
+    btn.setAttribute('aria-pressed', String(parsedAmt.ok && Number(btn.dataset.preset) === parsedAmt.value));
+  }
+
+  if (!parsedAmt.ok) {
+    lastEval = null;
+    setRetractedUi(true, t.amountInvalidHint);
+    el('amountEquiv').textContent = '0–1,000,000,000,000 VND · Δ 1';
+    syncHistoryButtons();
+    return;
+  }
+
+  const strictCheck = evaluateStrictRaw({ ...state, amount: String(parsedAmt.value) });
+  if (!strictCheck.evalRes.actionsAllowed || !strictCheck.evalRes.snapshot) {
+    lastEval = null;
+    const msg = strictCheck.evalRes.status === 'notApplicable' ? t.dateNotApplicableHint : t.amountInvalidHint;
+    setRetractedUi(true, msg);
+    el('amountEquiv').textContent = '0–1,000,000,000,000 VND · Δ 1';
+    syncHistoryButtons();
+    return;
+  }
+
+  state = normalizeConfig({ ...state, amount: parsedAmt.value });
+  const evalRes = evaluateCalculation(state, { evaluationDate: strictCheck.dateCtx.evaluationDate });
+  lastEval = evalRes;
+  setRetractedUi(false);
+
+  el('traceRuleVal').textContent = evalRes.snapshot.ruleSetId + ' · ' + evalRes.snapshot.evaluationDate;
+
   if (!isHkd) {
     const v = evalRes.vat;
     el('heroLabel').textContent = v.direction === 'excl' ? t.heroVatExcl : t.heroVatIncl;
@@ -275,30 +597,34 @@ function render() {
     el('bdVal2').textContent = formatVnd(v.vat);
     el('bdLabel3').textContent = t.bdTotal;
     el('bdVal3').textContent = formatVnd(v.total);
+
+    el('traceFormulaVal').textContent = v.direction === 'excl'
+      ? `VAT = round(preTax × ${v.ratePct} / 100)`
+      : `preTax = round(total × 100 / ${100 + v.ratePct}); VAT = total − preTax`;
   } else {
     const h = evalRes.hkd;
     const sName = sectorName(h.sector, t);
     el('heroLabel').textContent = h.direction === 'gross' ? t.heroHkdGross : t.heroHkdNet;
     el('statusPill').textContent = t.pillHkd
-      .replace('{sector}', sName)
-      .replace('{pct}', String(h.totalPct));
+      .replaceAll('{sector}', sName)
+      .replaceAll('{pct}', String(h.totalPct));
     el('heroOutput').textContent = formatVnd(h.direction === 'gross' ? h.totalTax : h.gross);
     if (h.direction === 'gross') {
       el('heroSub').textContent = t.heroSubHkdGross
-        .replace('{net}', formatVnd(h.net))
-        .replace('{pct}', String(h.totalPct));
+        .replaceAll('{net}', formatVnd(h.net))
+        .replaceAll('{pct}', String(h.totalPct));
     } else {
       el('heroSub').textContent = t.heroSubHkdNet
-        .replace('{pct}', String(h.totalPct))
-        .replace('{tax}', formatVnd(h.totalTax))
-        .replace('{net}', formatVnd(h.net));
+        .replaceAll('{pct}', String(h.totalPct))
+        .replaceAll('{tax}', formatVnd(h.totalTax))
+        .replaceAll('{net}', formatVnd(h.net));
     }
 
     el('bdLabel1').textContent = t.bdGross;
     el('bdVal1').textContent = formatVnd(h.gross);
-    el('bdLabel2').textContent = t.bdHkdVat.replace('{pct}', String(h.vatPct));
+    el('bdLabel2').textContent = t.bdHkdVat.replaceAll('{pct}', String(h.vatPct));
     el('bdVal2').textContent = formatVnd(h.vat);
-    el('bdLabel3').textContent = t.bdHkdPit.replace('{pct}', String(h.pitPct));
+    el('bdLabel3').textContent = t.bdHkdPit.replaceAll('{pct}', String(h.pitPct));
     el('bdVal3').textContent = formatVnd(h.pit);
     el('bdLabel4').textContent = t.bdNetKept;
     el('bdVal4').textContent = formatVnd(h.net);
@@ -306,138 +632,234 @@ function render() {
     const hint = el('thresholdHint');
     const annualStr = formatVnd(h.annualized);
     hint.textContent = (h.below2026ThresholdMonthly ? t.thresholdUnder : t.thresholdOver)
-      .replace('{annual}', annualStr);
+      .replaceAll('{annual}', annualStr);
     hint.classList.toggle('is-over', !h.below2026ThresholdMonthly);
+
+    el('traceFormulaVal').textContent = h.direction === 'gross'
+      ? `VAT = round(gross × ${h.vatPct}%), PIT = round(gross × ${h.pitPct}%)`
+      : `min gross : gross − round(VAT ${h.vatPct}%) − round(PIT ${h.pitPct}%) ≥ net`;
   }
 
-  // Input sync
-  const amountInput = el('amountInput');
-  if (document.activeElement !== amountInput) amountInput.value = String(state.amount);
-  document.querySelector('.hero-card').hidden = false;
-  el('copySummary').disabled = false;
+  if (document.activeElement !== amountInput) {
+    amountInput.value = rawAmount;
+  }
   el('amountEquiv').textContent = state.amount < 1000 ? formatVnd(state.amount) : t.amountEquiv
-    .replace('{vnd}', Math.round(state.amount).toLocaleString('en-US'))
-    .replace('{short}', formatShortVnd(state.amount, code));
+    .replaceAll('{vnd}', Math.round(state.amount).toLocaleString('en-US'))
+    .replaceAll('{short}', formatShortVnd(state.amount, code));
+  syncHistoryButtons();
 }
 
-// Event wiring
+function buildSummaryText(evalRes, t) {
+  if (state.mode === 'vat') {
+    const v = evalRes.vat;
+    return t.summaryVatTemplate
+      .replaceAll('{rate}', String(v.ratePct))
+      .replaceAll('{dir}', v.direction === 'excl' ? t.dirVatExcl : t.dirVatIncl)
+      .replaceAll('{preTax}', formatVnd(v.preTax))
+      .replaceAll('{vat}', formatVnd(v.vat))
+      .replaceAll('{total}', formatVnd(v.total));
+  }
+  const h = evalRes.hkd;
+  return t.summaryHkdTemplate
+    .replaceAll('{sector}', sectorName(h.sector, t))
+    .replaceAll('{pct}', String(h.totalPct))
+    .replaceAll('{gross}', formatVnd(h.gross))
+    .replaceAll('{vatPct}', String(h.vatPct))
+    .replaceAll('{vat}', formatVnd(h.vat))
+    .replaceAll('{pitPct}', String(h.pitPct))
+    .replaceAll('{pit}', formatVnd(h.pit))
+    .replaceAll('{totalTax}', formatVnd(h.totalTax))
+    .replaceAll('{net}', formatVnd(h.net)) + '\n' + el('thresholdHint').textContent;
+}
+
+function buildLocalizedCsvRows(evalRes, t) {
+  const rows = [
+    [{ kind: 'text', value: 'Item' }, { kind: 'text', value: 'Amount' }, { kind: 'text', value: 'Currency' }]
+  ];
+  if (state.mode === 'vat') {
+    const v = evalRes.vat;
+    rows.push([{ kind: 'text', value: t.bdPreTax }, { kind: 'validated-number', minor: BigInt(v.preTax), digits: 0 }, { kind: 'text', value: 'VND' }]);
+    rows.push([{ kind: 'text', value: t.bdVat.replaceAll('{rate}', String(v.ratePct)) }, { kind: 'validated-number', minor: BigInt(v.vat), digits: 0 }, { kind: 'text', value: 'VND' }]);
+    rows.push([{ kind: 'text', value: t.bdTotal }, { kind: 'validated-number', minor: BigInt(v.total), digits: 0 }, { kind: 'text', value: 'VND' }]);
+  } else {
+    const h = evalRes.hkd;
+    rows.push([{ kind: 'text', value: t.bdGross }, { kind: 'validated-number', minor: BigInt(h.gross), digits: 0 }, { kind: 'text', value: 'VND' }]);
+    rows.push([{ kind: 'text', value: t.bdHkdVat.replaceAll('{pct}', String(h.vatPct)) }, { kind: 'validated-number', minor: BigInt(h.vat), digits: 0 }, { kind: 'text', value: 'VND' }]);
+    rows.push([{ kind: 'text', value: t.bdHkdPit.replaceAll('{pct}', String(h.pitPct)) }, { kind: 'validated-number', minor: BigInt(h.pit), digits: 0 }, { kind: 'text', value: 'VND' }]);
+    rows.push([{ kind: 'text', value: t.bdNetKept }, { kind: 'validated-number', minor: BigInt(h.net), digits: 0 }, { kind: 'text', value: 'VND' }]);
+  }
+  return rows;
+}
+
+// Event wiring (P1-01: Option toggles pass nextOptions ONLY, preserving rawAmount untouched!)
 for (const btn of document.querySelectorAll('[data-mode]')) {
-  btn.onclick = () => {
-    state = normalizeConfig({ ...state, mode: btn.dataset.mode });
-    saveState();
-    render();
-  };
+  btn.onclick = () => applyUserMutation({ nextOptions: { mode: btn.dataset.mode } });
 }
 
 for (const btn of document.querySelectorAll('[data-dir]')) {
   btn.onclick = () => {
     const pick = btn.dataset.dir;
     if (state.mode === 'hkd') {
-      state = normalizeConfig({ ...state, hkdDir: pick === 'b' ? 'net' : 'gross' });
+      applyUserMutation({ nextOptions: { hkdDir: pick === 'b' ? 'net' : 'gross' } });
     } else {
-      state = normalizeConfig({ ...state, vatDir: pick === 'b' ? 'incl' : 'excl' });
+      applyUserMutation({ nextOptions: { vatDir: pick === 'b' ? 'incl' : 'excl' } });
     }
-    saveState();
-    render();
   };
 }
 
 for (const btn of document.querySelectorAll('[data-vat]')) {
-  btn.onclick = () => {
-    state = normalizeConfig({ ...state, vatRate: Number(btn.dataset.vat) });
-    saveState();
-    render();
-  };
+  btn.onclick = () => applyUserMutation({ nextOptions: { vatRate: Number(btn.dataset.vat) } });
 }
 
 for (const btn of document.querySelectorAll('[data-sector]')) {
-  btn.onclick = () => {
-    state = normalizeConfig({ ...state, hkdSector: btn.dataset.sector });
-    saveState();
-    render();
-  };
+  btn.onclick = () => applyUserMutation({ nextOptions: { hkdSector: btn.dataset.sector } });
 }
 
-el('hkdReliefBtn').onclick = () => {
-  state = normalizeConfig({ ...state, hkdRelief: !state.hkdRelief });
-  saveState();
-  render();
+el('hkdReliefBtn').onclick = () => applyUserMutation({ nextOptions: { hkdRelief: !state.hkdRelief } });
+
+amountDownBtn.onclick = () => {
+  const parsed = parseAmountMinorStrict(rawAmount);
+  if (!parsed.ok) return;
+  const next = Math.max(0, parsed.value - 500_000);
+  applyUserMutation({ nextRawAmount: String(next) });
 };
 
-function updateAmount(next) {
-  state = normalizeConfig({ ...state, amount: next });
-  saveState();
-  render();
-}
+amountUpBtn.onclick = () => {
+  const parsed = parseAmountMinorStrict(rawAmount);
+  if (!parsed.ok) return;
+  const next = Math.min(MAX_VND, parsed.value + 500_000);
+  applyUserMutation({ nextRawAmount: String(next) });
+};
 
-el('amountDown').onclick = () => updateAmount(Math.max(0, state.amount - 500_000));
-el('amountUp').onclick = () => updateAmount(state.amount + 500_000);
-el('amountInput').oninput = () => {
-  if (!el('amountInput').validity.valid) {
-    document.querySelector('.hero-card').hidden = true;
-    el('copySummary').disabled = true;
-    el('amountEquiv').textContent = '0–1,000,000,000,000 VND · Δ 1';
-    return;
-  }
-  updateAmount(el('amountInput').valueAsNumber);
+amountInput.oninput = () => {
+  const badDom = amountInput.validity && amountInput.validity.badInput;
+  const raw = badDom ? '__BAD_INPUT__' : amountInput.value;
+  applyUserMutation({
+    nextRawAmount: raw,
+    mergeKey: 'amount-typing',
+    syncInputDom: false
+  });
 };
 
 for (const btn of document.querySelectorAll('[data-preset]')) {
-  btn.onclick = () => updateAmount(Number(btn.dataset.preset));
+  btn.onclick = () => {
+    applyUserMutation({ nextRawAmount: String(Number(btn.dataset.preset)) });
+  };
 }
 
-el('copySummary').onclick = async () => {
+function restoreHistoryEntry(entry) {
+  if (!entry) return;
+  lastResetUndoSnapshot = null;
+  CalculatorKit.clearCopyFallback(copyFallbackBox, copyFallbackArea);
+  state = normalizeConfig(entry);
+  rawAmount = entry.rawAmount !== undefined ? String(entry.rawAmount) : String(state.amount);
+  amountInput.value = rawAmount === '__BAD_INPUT__' ? '' : rawAmount;
+  const parsed = rawAmount === '__BAD_INPUT__' ? { ok: false } : parseAmountMinorStrict(rawAmount);
+  if (parsed.ok) {
+    state = normalizeConfig({ ...state, amount: parsed.value });
+    persistValidConfig(state);
+  }
+  render();
+}
+
+if (undoStepBtn) {
+  undoStepBtn.onclick = () => restoreHistoryEntry(historyStack.undo());
+}
+
+if (redoStepBtn) {
+  redoStepBtn.onclick = () => restoreHistoryEntry(historyStack.redo());
+}
+
+copySummaryBtn.onclick = async () => {
+  if (!lastEval || !lastEval.snapshot) return;
+  const expectedRevision = lastEval.snapshot.revision;
   const code = currentLang();
   const t = messages[code];
-  const res = evaluateCalculation(state);
-  let text = '';
-  if (state.mode === 'vat') {
-    const v = res.vat;
-    text = t.summaryVatTemplate
-      .replaceAll('{rate}', String(v.ratePct))
-      .replace('{dir}', v.direction === 'excl' ? t.dirVatExcl : t.dirVatIncl)
-      .replace('{preTax}', formatVnd(v.preTax))
-      .replace('{vat}', formatVnd(v.vat))
-      .replace('{total}', formatVnd(v.total));
-  } else {
-    const h = res.hkd;
-    text = t.summaryHkdTemplate
-      .replace('{sector}', sectorName(h.sector, t))
-      .replace('{pct}', String(h.totalPct))
-      .replace('{gross}', formatVnd(h.gross))
-      .replace('{vatPct}', String(h.vatPct))
-      .replace('{vat}', formatVnd(h.vat))
-      .replace('{pitPct}', String(h.pitPct))
-      .replace('{pit}', formatVnd(h.pit))
-      .replace('{totalTax}', formatVnd(h.totalTax))
-      .replace('{net}', formatVnd(h.net)) + '\n' + el('thresholdHint').textContent;
-  }
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(text);
-      showToast(t.copied);
-    } else {
-      showToast(t.copyFallback);
-    }
-  } catch {
-    showToast(t.copyFallback);
-  }
+  const text = buildSummaryText(lastEval, t);
+  const res = await CalculatorKit.copyTextWithFallback(text, {
+    fallbackContainer: copyFallbackBox,
+    fallbackTextarea: copyFallbackArea,
+    isCurrentRevision: () => Boolean(lastEval?.snapshot && lastEval.snapshot.revision === expectedRevision)
+  });
+  if (res.method === 'stale-revision-aborted') return;
+  showToast(res.ok ? t.copied : t.copyFallback);
 };
 
-el('resetBtn').onclick = () => {
-  lastUndoSnapshot = { ...state };
-  state = normalizeConfig(DEFAULT_STATE);
-  saveState();
-  render();
+if (closeCopyFallbackBtn) {
+  closeCopyFallbackBtn.onclick = () => {
+    CalculatorKit.clearCopyFallback(copyFallbackBox, copyFallbackArea);
+  };
+}
+
+if (exportCsvBtn) {
+  exportCsvBtn.onclick = () => {
+    if (!lastEval || !lastEval.snapshot) return;
+    const t = messages[currentLang()];
+    const rows = buildLocalizedCsvRows(lastEval, t);
+    const out = CalculatorKit.downloadCsvSnapshot(rows, `vn-vat-invoice-${lastEval.snapshot.evaluationDate}.csv`);
+    if (out.ok) showToast(t.csvExported);
+  };
+}
+
+let traceWasOpenBeforePrint = false;
+let printSessionActive = false;
+function preparePrintSheet() {
+  const traceEl = el('formulaTrace');
+  if (!printSessionActive) {
+    traceWasOpenBeforePrint = Boolean(traceEl?.open);
+    printSessionActive = true;
+  }
+  if (!lastEval || !lastEval.snapshot) {
+    if (resultCard) resultCard.hidden = true;
+    return false;
+  }
+  if (traceEl) traceEl.open = true;
+  const meta = el('printMeta');
+  if (meta) {
+    meta.textContent = `${lastEval.snapshot.ruleSetId} · ${lastEval.snapshot.evaluationDate} · ${LAW_META.authority}`;
+  }
+  return true;
+}
+
+function restoreAfterPrintSheet() {
+  if (!printSessionActive) return;
+  const traceEl = el('formulaTrace');
+  if (traceEl && !traceWasOpenBeforePrint) traceEl.open = false;
+  printSessionActive = false;
+}
+
+window.addEventListener('beforeprint', preparePrintSheet);
+window.addEventListener('afterprint', restoreAfterPrintSheet);
+
+if (printBtn) {
+  printBtn.onclick = () => {
+    if (!lastEval || !lastEval.snapshot) return;
+    CalculatorKit.triggerGuardedPrint(
+      { actionsAllowed: true, snapshot: lastEval.snapshot },
+      () => { preparePrintSheet(); }
+    );
+    restoreAfterPrintSheet();
+  };
+}
+
+resetBtn.onclick = () => {
+  const previousSnapshot = { ...state, rawAmount };
+  const freshCfg = v2ToConfig(DEFAULT_V2_STATE);
+  applyUserMutation({
+    nextOptions: freshCfg,
+    nextRawAmount: String(freshCfg.amount),
+    clearResetUndo: false
+  });
+  lastResetUndoSnapshot = previousSnapshot;
   showToast(messages[currentLang()].resetDone, { durationMs: 4200, canUndo: true });
 };
 
 undoBtn.onclick = () => {
-  if (!lastUndoSnapshot) return;
-  state = normalizeConfig(lastUndoSnapshot);
-  lastUndoSnapshot = null;
-  saveState();
-  render();
+  if (!lastResetUndoSnapshot) return;
+  const toRestore = lastResetUndoSnapshot;
+  lastResetUndoSnapshot = null;
+  historyStack.push(toRestore, 'undo-reset');
+  restoreHistoryEntry(toRestore);
   clearTimeout(toastTimer);
   toast.classList.remove('show', 'has-action');
   undoBtn.hidden = true;
@@ -447,12 +869,30 @@ undoBtn.onclick = () => {
 };
 
 document.addEventListener('keydown', event => {
+  const tag = document.activeElement?.tagName;
+  const inEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
   if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (inEditable) return;
     if (!dialog.open) {
       event.preventDefault();
       dialog.showModal();
+    }
+    return;
+  }
+
+  if (!inEditable && !dialog.open && (event.ctrlKey || event.metaKey) && !event.altKey) {
+    const k = event.key.toLowerCase();
+    if (k === 'z' && !event.shiftKey) {
+      if (historyStack.canUndo()) {
+        event.preventDefault();
+        undoStepBtn?.click();
+      }
+    } else if ((k === 'z' && event.shiftKey) || k === 'y') {
+      if (historyStack.canRedo()) {
+        event.preventDefault();
+        redoStepBtn?.click();
+      }
     }
   }
 });
@@ -464,4 +904,5 @@ window.addEventListener('unhandledrejection', () => {
   showToast('Unexpected error. Use Reset if display looks wrong.', { durationMs: 3000 });
 });
 
+amountInput.value = rawAmount;
 translate();

@@ -1,0 +1,48 @@
+{
+  "version": "1.0.0",
+  "sourceVersion": "calculator-kit-1.0.0",
+  "shared": [
+    "calc-kit.js",
+    "tools/calculator-kit/calc-kit.css",
+    "tools/calculator-kit/runtime/json-schema-check.mjs",
+    "tools/calculator-kit/runtime/numeric.mjs",
+    "tools/calculator-kit/runtime/calendar.mjs",
+    "tools/calculator-kit/runtime/primitives.mjs",
+    "tools/calculator-kit/runtime/validate.mjs",
+    "tools/calculator-kit/runtime/engine.mjs",
+    "tools/calculator-kit/runtime/runtime-ui.mjs"
+  ],
+  "artifacts": [
+    "calc-descriptor.js",
+    "tools/calculator-kit/descriptor.json",
+    "tools/calculator-kit/calculator-kit.lock.json",
+    "tools/oracles/index.json"
+  ],
+  "checks": {
+    "amountInput": {
+      "kind": "amount",
+      "basis": "VN-VAT-AMOUNT-001: Whole non-negative VND up to 1,000,000,000,000, full-width digits & commas",
+      "regional": true
+    },
+    "amountField": {
+      "kind": "field",
+      "basis": "VN-VAT-FIELD-001: Invalid VND input retracts VAT total and recovers cleanly",
+      "regional": true
+    },
+    "threshold2026Boundary": {
+      "kind": "boundary",
+      "basis": "VN-HKD-2026-THRESHOLD-1B: Decree 141/2026 1,000,000,000 VND annual threshold",
+      "regional": true
+    },
+    "hkdReverseJumpBoundary": {
+      "kind": "boundary",
+      "basis": "VN-HKD-REVERSE-JUMP-1000: Double-rounding step jump from 999 -> 1074 to 1000 -> 1076 skipping 1075",
+      "regional": true
+    },
+    "hkdServiceNetInverse": {
+      "kind": "inverse",
+      "basis": "VN-HKD-INVERSE-001: Circular 40/2021 service 5%+2% double-rounded reverse quote & round-trip",
+      "regional": true
+    }
+  }
+}

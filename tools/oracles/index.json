@@ -1,0 +1,361 @@
+{
+  "schemaVersion": "1.0.0",
+  "appId": "vn-vat-invoice",
+  "cases": [
+    {
+      "id": "VN-VAT-EXCL-8PCT-10M",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "vn-2025h2-2026",
+      "sourceRefs": [
+        "Resolution-204/2025/QH15"
+      ],
+      "input": {
+        "mode": "vat",
+        "amount": "10000000",
+        "vatRate": "8",
+        "vatDir": "excl",
+        "hkdSector": "goods",
+        "hkdDir": "gross",
+        "hkdRelief": false
+      },
+      "expected": {
+        "vatPreTax": "10000000",
+        "vatTax": "800000",
+        "vatTotal": "10800000"
+      },
+      "derivation": [
+        "preTax = 10,000,000 VND",
+        "vat = round_half_up(10,000,000 * 8 / 100) = 800,000 VND",
+        "total = 10,000,000 + 800,000 = 10,800,000 VND"
+      ]
+    },
+    {
+      "id": "VN-VAT-INCL-8PCT-108",
+      "kind": "boundary",
+      "origin": "historical-regression",
+      "ruleVersion": "vn-2025h2-2026",
+      "sourceRefs": [
+        "vn-vat-invoice/tools/regression.test.mjs"
+      ],
+      "input": {
+        "mode": "vat",
+        "amount": "108",
+        "vatRate": "8",
+        "vatDir": "incl",
+        "hkdSector": "goods",
+        "hkdDir": "gross",
+        "hkdRelief": false
+      },
+      "expected": {
+        "vatPreTax": "100",
+        "vatTax": "8",
+        "vatTotal": "108"
+      },
+      "derivation": [
+        "preTax = round_half_up(108 * 100 / 108) = 100 VND",
+        "vat = 108 - 100 = 8 VND"
+      ]
+    },
+    {
+      "id": "VN-VAT-INCL-8PCT-100K-CONSERVATION",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "vn-2025h2-2026",
+      "sourceRefs": [
+        "Decree-174/2025/ND-CP"
+      ],
+      "input": {
+        "mode": "vat",
+        "amount": "100000",
+        "vatRate": "8",
+        "vatDir": "incl",
+        "hkdSector": "goods",
+        "hkdDir": "gross",
+        "hkdRelief": false
+      },
+      "expected": {
+        "vatPreTax": "92593",
+        "vatTax": "7407",
+        "vatTotal": "100000"
+      },
+      "derivation": [
+        "100,000 * 100 / 108 = 92,592.5925... -> round_half_up = 92,593 VND",
+        "vat = 100,000 - 92,593 = 7,407 VND",
+        "check: 92,593 + 7,407 === 100,000 VND"
+      ]
+    },
+    {
+      "id": "VN-HKD-SERVICE-RELIEF-GROSS-50M",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "vn-2025h2-2026",
+      "sourceRefs": [
+        "Circular-40/2021/TT-BTC",
+        "Decree-174/2025/ND-CP"
+      ],
+      "input": {
+        "mode": "hkd",
+        "amount": "50000000",
+        "vatRate": "8",
+        "vatDir": "excl",
+        "hkdSector": "service",
+        "hkdDir": "gross",
+        "hkdRelief": true
+      },
+      "expected": {
+        "hkdGross": "50000000",
+        "hkdVat": "2000000",
+        "hkdPit": "1000000",
+        "hkdTotalTax": "3000000",
+        "hkdNet": "47000000",
+        "hkdAnnualized": "600000000",
+        "below2026ThresholdMonthly": true
+      },
+      "derivation": [
+        "Service base VAT = 5.0%, with 20% relief -> 4.0% (40 permille); PIT = 2.0% (20 permille)",
+        "hkdVat = 50,000,000 * 40 / 1000 = 2,000,000 VND",
+        "hkdPit = 50,000,000 * 20 / 1000 = 1,000,000 VND",
+        "hkdNet = 50,000,000 - 3,000,000 = 47,000,000 VND",
+        "annualized = 50,000,000 * 12 = 600,000,000 <= 1,000,000,000 (true)"
+      ]
+    },
+    {
+      "id": "VN-HKD-SERVICE-NET-REVERSE-1000",
+      "kind": "inverse",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "vn-2025h2-2026",
+      "sourceRefs": [
+        "Circular-40/2021/TT-BTC"
+      ],
+      "input": {
+        "mode": "hkd",
+        "amount": "1000",
+        "vatRate": "8",
+        "vatDir": "excl",
+        "hkdSector": "service",
+        "hkdDir": "net",
+        "hkdRelief": false
+      },
+      "expected": {
+        "hkdGross": "1076",
+        "hkdVat": "54",
+        "hkdPit": "22",
+        "hkdTotalTax": "76",
+        "hkdNet": "1000"
+      },
+      "derivation": [
+        "At gross=1075: vat=round(1075*50/1000)=54; pit=round(1075*20/1000)=22; net=1075-54-22=999 < 1000",
+        "At gross=1076: vat=round(1076*50/1000)=54; pit=round(1076*20/1000)=22; net=1076-54-22=1000",
+        "Minimum gross achieving net=1000 is 1076 VND"
+      ]
+    },
+    {
+      "id": "VN-HKD-THRESHOLD-2026-BOUNDARY",
+      "kind": "boundary",
+      "origin": "historical-regression",
+      "ruleVersion": "vn-2025h2-2026",
+      "sourceRefs": [
+        "Decree-141/2026/ND-CP",
+        "vn-vat-invoice/tools/regression.test.mjs"
+      ],
+      "input": {
+        "mode": "hkd",
+        "amount": "1000000000",
+        "vatRate": "8",
+        "vatDir": "excl",
+        "hkdSector": "goods",
+        "hkdDir": "gross",
+        "hkdRelief": false
+      },
+      "expected": {
+        "below2026ThresholdDirect": true,
+        "below2025ThresholdDirect": false
+      },
+      "derivation": [
+        "gross = 1,000,000,000 VND <= 1,000,000,000 (2026 threshold: true)",
+        "gross = 1,000,000,000 VND > 100,000,000 (2025 threshold: false)"
+      ]
+    }
+  ],
+  "r230Probes": {
+    "amount": {
+      "basis": "VN-VAT-AMOUNT-001: Whole non-negative VND up to 1,000,000,000,000, full-width digits & commas",
+      "digits": 0,
+      "decimal": ".",
+      "signed": false,
+      "empty": null,
+      "zero": 0,
+      "max": "1000000000000",
+      "grouped": [
+        "10,000,000",
+        10000000
+      ],
+      "extra": [
+        [
+          "123.45",
+          null
+        ],
+        [
+          "1,23",
+          null
+        ],
+        [
+          "１０８",
+          108
+        ],
+        [
+          "-500",
+          null
+        ],
+        [
+          "1000000000001",
+          null
+        ],
+        [
+          "9007199254740992",
+          null
+        ]
+      ]
+    },
+    "fields": {
+      "amountField": {
+        "basis": "VN-VAT-FIELD-001: Invalid VND input retracts VAT total and recovers cleanly",
+        "field": "amount",
+        "outputId": "vatTotal",
+        "valid": [
+          "10000000",
+          10800000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "-1",
+            null
+          ],
+          [
+            "100.5",
+            null
+          ],
+          [
+            "1,2,3",
+            null
+          ],
+          [
+            "1000000000001",
+            null
+          ],
+          [
+            "0",
+            0
+          ],
+          [
+            "10,000,000",
+            10800000
+          ]
+        ]
+      }
+    },
+    "boundaries": {
+      "threshold2026Boundary": {
+        "basis": "VN-HKD-2026-THRESHOLD-1B: Decree 141/2026 1,000,000,000 VND annual threshold",
+        "field": "amount",
+        "outputId": "below2026ThresholdDirect",
+        "before": [
+          "999999999",
+          true
+        ],
+        "at": [
+          "1000000000",
+          true
+        ],
+        "after": [
+          "1000000001",
+          false
+        ]
+      },
+      "hkdReverseJumpBoundary": {
+        "basis": "VN-HKD-REVERSE-JUMP-1000: Double-rounding step jump from 999 -> 1074 to 1000 -> 1076 skipping 1075",
+        "field": "amount",
+        "outputId": "hkdGross",
+        "before": [
+          {
+            "mode": "hkd",
+            "hkdSector": "service",
+            "hkdDir": "net",
+            "amount": "999"
+          },
+          1074
+        ],
+        "at": [
+          {
+            "mode": "hkd",
+            "hkdSector": "service",
+            "hkdDir": "net",
+            "amount": "1000"
+          },
+          1076
+        ],
+        "after": [
+          {
+            "mode": "hkd",
+            "hkdSector": "service",
+            "hkdDir": "net",
+            "amount": "1001"
+          },
+          1077
+        ]
+      }
+    },
+    "inverses": {
+      "hkdServiceNetInverse": {
+        "basis": "VN-HKD-INVERSE-001: Circular 40/2021 service 5%+2% double-rounded reverse quote & round-trip",
+        "targetField": "amount",
+        "solvedOutputId": "hkdGross",
+        "forwardField": "amount",
+        "forwardOutputId": "hkdNet",
+        "basePatch": {
+          "mode": "hkd",
+          "hkdSector": "service",
+          "hkdDir": "net",
+          "hkdRelief": false
+        },
+        "forwardPatch": {
+          "mode": "hkd",
+          "hkdSector": "service",
+          "hkdDir": "gross",
+          "hkdRelief": false
+        },
+        "min": 0,
+        "max": 1000000000000,
+        "unit": 1,
+        "extreme": 1500000000000,
+        "tolerance": 0,
+        "extra": [
+          1,
+          14,
+          15,
+          999,
+          1000,
+          1000000
+        ],
+        "answers": {
+          "0": 0,
+          "1": 1,
+          "14": 15,
+          "15": 16,
+          "999": 1074,
+          "1000": 1076,
+          "1000000": 1075268,
+          "999999999999": 1075268817203,
+          "1000000000000": 1075268817204,
+          "1000000000001": null,
+          "1500000000000": null
+        }
+      }
+    }
+  }
+}
