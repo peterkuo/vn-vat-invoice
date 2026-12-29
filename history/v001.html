@@ -1,0 +1,1653 @@
+<!doctype html>
+<html data-region="VN" lang="en">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="Vietnam VAT (8% relief / 10% / 5%) inclusive/exclusive &amp; Hộ kinh doanh household tax (1.5% / 4.5% / 7%) offline calculator.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="VN VAT &amp; Household Tax">
+  <meta property="og:description" content="Calculate Vietnam 8%/10%/5% VAT invoices and 1.5%/4.5%/7% Hộ kinh doanh taxes offline.">
+  <title>VN VAT &amp; Household Tax</title>
+  <meta name="robots" content="noindex">
+  <style>
+:root {
+  --bg: #f5f3ec;
+  --surface: #fffef9;
+  --ink: #252f28;
+  --muted: #5b665e;
+  --accent: #2f5746;
+  --accent-soft: #e6eee9;
+  --warn: #9a5b13;
+  --warn-soft: #fbf2e1;
+  --line: #e2e0d5;
+  --soft: #ebe8dd;
+  --radius: 14px;
+  --tap-min: 44px;
+  font: 100%/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+
+/* Keep the backdrop full-bleed and the header below the upper blur. */
+:root { --top-gap: 16px }
+@supports (height: 1svh) {
+  :root { --top-gap: clamp(12px, 2svh, 24px) }
+}
+@media (max-height: 500px) {
+  :root { --top-gap: 10px }
+}
+
+body {
+  margin: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--top-gap)) max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+main {
+  width: min(100%, 46rem);
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.title-row strong {
+  font-size: 1.06rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.region-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.ver-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  user-select: text;
+}
+
+.beta-tag { color: var(--muted); font-weight: 500 }
+.byline { color: var(--muted); opacity: 0.85 }
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+button, select, input[type="number"], #offline {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  font: inherit;
+  border: 0;
+  border-radius: 11px;
+  background: var(--soft);
+  color: inherit;
+  padding: 8px 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#language {
+  min-width: max(7.4rem, 112px);
+  max-width: none;
+  white-space: nowrap;
+  font-size: 0.94rem;
+}
+
+button:active { filter: brightness(0.92) }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+
+.mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mode-tab {
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 10px 12px;
+  min-height: 46px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  line-height: 1.25;
+}
+
+.mode-tab[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.hero-card { gap: 8px }
+
+.hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.status-pill {
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+#heroOutput {
+  display: block;
+  font-size: clamp(2rem, 6.5vw, 2.85rem);
+  font-weight: 700;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.sub-metric {
+  font-size: 0.92rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.breakdown-grid.four-cols {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.bd-cell {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+}
+
+.bd-cell span {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.bd-cell strong {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.num { font-variant-numeric: tabular-nums }
+.muted { color: var(--muted); font-size: 0.84rem }
+.accent-text { color: var(--accent) }
+
+.threshold-hint {
+  margin: 2px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.threshold-hint.is-over {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.stepper button {
+  min-width: 64px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  background: var(--soft);
+}
+
+.stepper input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  cursor: text;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preset-btn {
+  flex: 1 1 0;
+  min-width: 48px;
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.dir-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.dir-btn {
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 8px 10px;
+  min-height: 46px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  line-height: 1.25;
+}
+
+.dir-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.rate-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.seg-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 9px 6px;
+  min-height: 58px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.seg-btn strong {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.seg-btn small {
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
+.seg-btn .sub-rate {
+  font-size: 0.68rem;
+  opacity: 0.9;
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.seg-btn[aria-pressed="true"] small {
+  color: #e6eee9;
+}
+
+.relief-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+  font-size: 0.84rem;
+  font-weight: 600;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+}
+
+.relief-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.check-ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.check-ico .tick { opacity: 0.15 }
+.relief-toggle[aria-pressed="true"] .check-ico .tick { opacity: 1 }
+
+.action-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.btn-secondary {
+  flex: 1 1 12rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 600;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  padding: 8px 14px;
+}
+
+.btn-ico {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.disclaimer {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+@media (max-width: 600px) {
+  .mode-tabs { grid-template-columns: 1fr }
+  .dir-row { grid-template-columns: 1fr }
+  .rate-grid { grid-template-columns: 1fr }
+  .breakdown-grid { grid-template-columns: 1fr }
+  .breakdown-grid.four-cols { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+
+/* Help dialog & template update/history/footer rules */
+dialog {
+  color: inherit;
+  width: min(92vw, 30rem);
+  max-height: 86dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 20px;
+}
+dialog::backdrop { background: #262d294d }
+dialog form { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+h2 { margin: 0 }
+h3 { margin: 1rem 0 .25rem; font-size: 1rem }
+p { margin-top: .25rem }
+
+#share { display: block; width: 100%; margin-top: .75rem; background: var(--soft); overflow-wrap: anywhere; font-weight: 600 }
+
+.help-section {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+#offline { display: block; margin-top: 1rem; text-align: center; text-decoration: none }
+footer { border-top: 1px solid #d3d3c9; margin-top: 1.5rem; padding-top: 1rem; font-size: .92rem }
+.footer-links { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem }
+.footer-links a { min-height: 44px; display: inline-flex; align-items: center }
+footer a, summary { color: var(--accent); cursor: pointer }
+pre { white-space: pre-wrap; overflow-wrap: anywhere }
+
+#update[hidden] { display: none }
+#update { max-width: 100%; padding: 8px 12px; border-radius: 10px; background: var(--soft); overflow-wrap: anywhere; margin-top: 12px }
+#update:disabled { opacity: .6 }
+#updateStatus:not(:empty) { display: block; margin-block: 6px; font-size: .94rem }
+#offline { overflow-wrap: anywhere }
+
+#versions { margin-block: 1rem; border-block: 1px solid var(--line, #d3d3c9); overflow-wrap: anywhere }
+#versions summary { display: list-item; margin: 0; padding-block: 12px; min-height: 46px; font-weight: 600; cursor: pointer }
+#versions[open] { padding-bottom: 10px }
+#versions p { margin: 6px 0 12px; font-size: .94rem; line-height: 1.5 }
+.current-version { font-weight: 600 }
+#pastVersions { list-style: none; padding: 0; margin: 0 }
+#pastVersions li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line, #d3d3c9); flex-wrap: wrap }
+#pastVersions div { flex: 1 0 6rem; font-weight: 600; font-variant-numeric: tabular-nums }
+#pastVersions time { display: block; font-weight: 400; font-size: .85rem; color: var(--muted) }
+#pastVersions a, #allVersions { display: flex; align-items: center; justify-content: center; font: inherit; color: inherit; background: var(--soft); text-decoration: none; padding: 8px 12px; border-radius: 12px; min-width: 48px; min-height: 44px; text-align: center; touch-action: manipulation }
+#pastVersions span { display: flex; flex-wrap: wrap; gap: 6px; flex: 2 0 max-content; max-width: 100% }
+#pastVersions a { flex: 1 0 auto; min-width: 4rem; max-width: 100%; overflow-wrap: break-word }
+#allVersions { width: 100%; margin-top: 4px; cursor: pointer }
+#versions [hidden] { display: none }
+#versions :focus-visible { outline: 2px solid currentColor; outline-offset: -2px }
+#pastVersions a:active { opacity: .72 }
+
+#toast {
+  position: fixed;
+  inset: auto auto calc(env(safe-area-inset-bottom, 0px) + 18px) 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: .92rem;
+  max-width: min(92vw, 26rem);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  box-shadow: 0 6px 20px #0003;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+#toast:not(:popover-open):not(.show) { display: none }
+#toast:popover-open, #toast.show { opacity: 1 }
+#toast.has-action { pointer-events: auto }
+#undoBtn[hidden] { display: none }
+#undoBtn {
+  min-width: auto;
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+#lawWarning {
+  margin: 0;
+  padding: 8px 12px;
+  color: #644607;
+  background: #fff2bf;
+  border-radius: 10px;
+  font-size: .9rem;
+}
+.law-source { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere }
+dialog #language { width: 100%; margin-block: 6px }
+input, output, .num { min-width: 0; font-variant-numeric: tabular-nums }
+output, .num { overflow-wrap: anywhere }
+.topbar { flex-wrap: nowrap }
+.brand { flex: 1 }
+@media (max-width: 600px) {
+  :root { --top-gap: 10px }
+  .title-row { gap: 4px; flex-wrap: nowrap }
+  .title-row strong { font-size: clamp(.87rem, 4vw, 1rem); line-height: 1.15 }
+  .region-badge { display: none }
+  .card { padding: 12px; gap: 9px }
+}
+@media (min-width: 980px) {
+  main {
+    width: min(100%, 73rem);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .topbar, #lawWarning, .mode-tabs { grid-column: 1 / -1 }
+  .hero-card { grid-column: 1 }
+  .controls-card { grid-column: 2 }
+}
+</style>
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <div class="brand">
+        <div class="title-row">
+          <strong id="appTitle">VN VAT &amp; Household Tax</strong>
+          <span class="region-badge" data-text="regionBadge">VN Only</span>
+        </div>
+        <span class="ver-wrap" dir="ltr">
+          <small id="version"></small>
+          <small class="beta-tag">· Beta</small>
+          <small class="byline">by TaiOne</small>
+        </span>
+      </div>
+      <div class="top-actions">
+        <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+    <p id="lawWarning" role="status" hidden></p>
+
+    <div class="mode-tabs" role="tablist" aria-label="Tax mode">
+      <button type="button" class="mode-tab" data-mode="vat" aria-pressed="true" data-text="modeVat">VAT Invoice (8% / 10% / 5%)</button>
+      <button type="button" class="mode-tab" data-mode="hkd" aria-pressed="false" data-text="modeHkd">Household quotes</button>
+    </div>
+
+    <section class="card hero-card" aria-live="polite">
+      <div class="hero-head">
+        <span id="heroLabel" class="label">Total incl. VAT</span>
+        <span id="statusPill" class="status-pill">8% Relief (07/2025–12/2026)</span>
+      </div>
+      <div class="hero-metric">
+        <output id="heroOutput" dir="ltr">0 ₫</output>
+      </div>
+      <div id="heroSub" class="sub-metric" dir="ltr"></div>
+
+      <div id="breakdownGrid" class="breakdown-grid">
+        <div class="bd-cell">
+          <span id="bdLabel1">Pre-tax</span>
+          <strong id="bdVal1" class="num" dir="ltr">0 ₫</strong>
+        </div>
+        <div class="bd-cell">
+          <span id="bdLabel2">VAT (8%)</span>
+          <strong id="bdVal2" class="num" dir="ltr">0 ₫</strong>
+        </div>
+        <div class="bd-cell">
+          <span id="bdLabel3">Total incl. VAT</span>
+          <strong id="bdVal3" class="num accent-text" dir="ltr">0 ₫</strong>
+        </div>
+        <div id="bdCell4" class="bd-cell" hidden>
+          <span id="bdLabel4">Net kept</span>
+          <strong id="bdVal4" class="num accent-text" dir="ltr">0 ₫</strong>
+        </div>
+      </div>
+
+      <p id="thresholdHint" class="threshold-hint" hidden></p>
+    </section>
+
+    <section class="card controls-card">
+      <div class="field">
+        <label for="amountInput" class="label" data-text="amountLabel">Amount (VND)</label>
+        <div class="stepper">
+          <button id="amountDown" type="button" aria-label="-500k">−500k</button>
+          <input size="1" id="amountInput" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required value="10000000">
+          <button id="amountUp" type="button" aria-label="+500k">+500k</button>
+        </div>
+        <small id="amountEquiv" class="muted num" dir="ltr"></small>
+        <div class="preset-row" role="group" aria-label="Quick amounts">
+          <button type="button" class="preset-btn" data-preset="1000000">1M</button>
+          <button type="button" class="preset-btn" data-preset="5000000">5M</button>
+          <button type="button" class="preset-btn" data-preset="10000000">10M</button>
+          <button type="button" class="preset-btn" data-preset="50000000">50M</button>
+          <button type="button" class="preset-btn" data-preset="100000000">100M</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label" data-text="dirLabel">Calculation direction</span>
+        <div class="dir-row" role="group">
+          <button id="dirBtnA" type="button" class="dir-btn" data-dir="a" aria-pressed="true">Excl. → Incl. (+VAT)</button>
+          <button id="dirBtnB" type="button" class="dir-btn" data-dir="b" aria-pressed="false">Incl. → Excl. (Extract)</button>
+        </div>
+      </div>
+
+      <div id="vatGroup" class="field">
+        <span class="label" data-text="vatRateLabel">VAT rate</span>
+        <div class="rate-grid" role="group">
+          <button type="button" class="seg-btn" data-vat="8" aria-pressed="true">
+            <strong>8%</strong>
+            <small data-text="vat8Sub">Relief (Res. 204)</small>
+          </button>
+          <button type="button" class="seg-btn" data-vat="10" aria-pressed="false">
+            <strong>10%</strong>
+            <small data-text="vat10Sub">Standard / Excluded</small>
+          </button>
+          <button type="button" class="seg-btn" data-vat="5" aria-pressed="false">
+            <strong>5%</strong>
+            <small data-text="vat5Sub">Essential goods</small>
+          </button>
+        </div>
+      </div>
+
+      <div id="hkdGroup" class="field" hidden>
+        <span class="label" data-text="hkdSectorLabel">Sector · flat-rate illustration</span>
+        <div class="rate-grid" role="group">
+          <button type="button" class="seg-btn" data-sector="goods" aria-pressed="true">
+            <strong id="sectorRateGoods">1.5%</strong>
+            <small data-text="sectorGoods">Goods / Retail</small>
+            <small id="sectorSubGoods" class="sub-rate">1.0% VAT + 0.5% PIT</small>
+          </button>
+          <button type="button" class="seg-btn" data-sector="prod" aria-pressed="false">
+            <strong id="sectorRateProd">4.5%</strong>
+            <small data-text="sectorProd">Prod. / Transport</small>
+            <small id="sectorSubProd" class="sub-rate">3.0% VAT + 1.5% PIT</small>
+          </button>
+          <button type="button" class="seg-btn" data-sector="service" aria-pressed="false">
+            <strong id="sectorRateService">7.0%</strong>
+            <small data-text="sectorService">Services</small>
+            <small id="sectorSubService" class="sub-rate">5.0% VAT + 2.0% PIT</small>
+          </button>
+        </div>
+        <button id="hkdReliefBtn" type="button" class="relief-toggle" aria-pressed="false">
+          <svg class="check-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path class="tick" d="M7.5 12.5l3 3 6-6.5"/></svg>
+          <span data-text="hkdReliefLabel">Apply 20% VAT reduction (Decree 174/2025/ND-CP)</span>
+        </button>
+      </div>
+
+      <div class="action-row">
+        <button id="copySummary" type="button" class="btn-secondary">
+          <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          <span data-text="copySummary">Copy summary</span>
+        </button>
+        <button id="resetBtn" type="button" class="btn-ghost" data-text="reset">Reset</button>
+      </div>
+      <p id="disclaimerShort" class="disclaimer" data-text="disclaimerShort"></p>
+      <small class="law-source"></small>
+    </section>
+  </main>
+
+  <dialog aria-labelledby="guide">
+    <form method="dialog">
+      <h2 id="guide" data-text="help">Help &amp; Tax Rules</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+    <select id="language" aria-label="Language"></select>
+    <button id="share" type="button" data-text="share">Share</button>
+
+    <section class="help-section">
+      <h3 data-text="rulesHeading">Vietnam 2025–2026 Legal Basis</h3>
+      <p data-text="rulesVatNote"></p>
+      <p data-text="rulesHkdNote"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="regionHeading">Applicable Region &amp; Disclaimer</h3>
+      <p data-text="regionNotice"></p>
+      <small class="law-source"></small>
+    </section>
+
+    <p data-text="fixedVersion"></p>
+
+    <footer>
+      <p data-text="author"></p>
+      <div class="footer-links">
+        <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">More apps by TaiOne ↗</a>
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=vn-vat-invoice&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <details dir="ltr" lang="en"><summary>© 2026 TaiOne · MIT License</summary><pre>MIT License
+
+Copyright (c) 2026 TaiOne
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre></details>
+      </div>
+    </footer>
+  </dialog>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="undoBtn" type="button" hidden data-text="undo">Undo</button>
+  </div>
+<script>
+const RELEASE = 'v001';
+</script>
+<script>
+'use strict';
+
+// (A)-class Vietnam-specific app: UI supports Vietnamese (vi) + English (en).
+// Unsupported primary browser languages fall back to English per webapp-kit/languages.md.
+const messages = {
+  "en": {
+    "name": "English",
+    "appTitle": "VN VAT & Household Tax",
+    "regionBadge": "VN Only",
+    "language": "Language",
+    "auto": "Automatic",
+    "help": "Help & Tax Rules",
+    "close": "Close",
+    "modeVat": "VAT Invoice (8% / 10% / 5%)",
+    "modeHkd": "Household quotes",
+    "heroVatExcl": "Total incl. VAT",
+    "heroVatIncl": "Pre-tax amount",
+    "heroHkdGross": "Quote · VAT + PIT before exemptions",
+    "heroHkdNet": "Gross invoice needed",
+    "heroSubVat": "VAT ({rate}%): {vat}",
+    "heroSubHkdGross": "Net kept: {net} ({pct}% tax)",
+    "heroSubHkdNet": "Tax ({pct}%): {tax} · Net: {net}",
+    "pillVat8": "8% Relief (07/2025–12/2026)",
+    "pillVat10": "10% Standard VAT",
+    "pillVat5": "5% Essential VAT",
+    "pillHkd": "{sector} · {pct}%",
+    "bdPreTax": "Pre-tax",
+    "bdVat": "VAT ({rate}%)",
+    "bdTotal": "Total incl. VAT",
+    "bdGross": "Gross revenue",
+    "bdHkdVat": "VAT ({pct}%)",
+    "bdHkdPit": "PIT ({pct}%)",
+    "bdNetKept": "Net kept",
+    "thresholdUnder": "If monthly: {annual}/yr ≤ 1B VND. Exempt in 2026. The quote above ignores exemptions.",
+    "thresholdOver": "If monthly: {annual}/yr > 1B VND. Quote only. Actual PIT depends on annual deductions and method.",
+    "amountLabel": "Amount (VND)",
+    "amountEquiv": "= {vnd} ₫ · {short}",
+    "dirLabel": "Calculation direction",
+    "dirVatExcl": "Excl. → Incl. (+VAT)",
+    "dirVatIncl": "Incl. → Excl. (Extract)",
+    "dirHkdGross": "Revenue → Tax & Net",
+    "dirHkdNet": "Target Net → Gross Quote",
+    "vatRateLabel": "VAT rate",
+    "vat8Sub": "Relief (Res. 204)",
+    "vat10Sub": "Standard / Excluded",
+    "vat5Sub": "Essential goods",
+    "hkdSectorLabel": "Sector · flat-rate illustration",
+    "sectorGoods": "Goods / Retail",
+    "sectorGoodsSub": "1.0% VAT + 0.5% PIT",
+    "sectorGoodsRelief": "0.8% VAT + 0.5% PIT",
+    "sectorProd": "Prod. / Transport",
+    "sectorProdSub": "3.0% VAT + 1.5% PIT",
+    "sectorProdRelief": "2.4% VAT + 1.5% PIT",
+    "sectorService": "Services",
+    "sectorServiceSub": "5.0% VAT + 2.0% PIT",
+    "sectorServiceRelief": "4.0% VAT + 2.0% PIT",
+    "hkdReliefLabel": "Apply 20% VAT reduction (Decree 174/2025/ND-CP)",
+    "copySummary": "Copy summary",
+    "reset": "Reset",
+    "copied": "Summary copied to clipboard.",
+    "copyFallback": "Copy failed. Please select and copy from screen.",
+    "resetDone": "Inputs reset.",
+    "undo": "Undo",
+    "disclaimerShort": "Local estimate only (Vietnam 2025–2026 rules). Not official tax, legal, or accounting advice.",
+    "rulesHeading": "Vietnam 2025–2026 Legal Basis",
+    "rulesVatNote": "VAT 8% temporary reduction applies from July 1, 2025 through December 31, 2026 under National Assembly Resolution 204/2025/QH15 and Decree 174/2025/ND-CP (replacing 10% for eligible goods/services; telecom, finance, banking, real estate, metals/mining, and special consumption items remain 10% or statutory rates).",
+    "rulesHkdNote": "Use these rates for a quote on a fully taxable transaction. They do not calculate annual liability. From 1 Jan 2026, annual turnover up to VND 1 billion is exempt under Decrees 68 and 141/2026/NĐ-CP. Check eligibility, PIT deductions and the required accounting method separately.",
+    "regionHeading": "Applicable Region & Disclaimer",
+    "regionNotice": "Strictly built for Vietnam (VN) VAT invoices and Hộ kinh doanh tax estimation. Calculations run 100% locally on your device for reference only and do not constitute official tax, legal, or financial advice. Confirm invoice eligibility and declarations with your local tax authority (Cơ quan thuế) or accountant.",
+    "share": "Share",
+    "shareCopied": "Link copied.",
+    "shareFailed": "Unable to share or copy the link.",
+    "moreApps": "More apps by TaiOne ↗",
+    "moreAppsAria": "More apps by TaiOne (opens in a new tab)",
+    "pastTitle": "Version history",
+    "pastCurrent": "Current version",
+    "pastHint": "Open a fixed version in a new tab with separate settings, or download its HTML file. Your current app stays unchanged.",
+    "openPast": "Open",
+    "savePast": "Download",
+    "pastAll": "Show all versions",
+    "pastLoading": "Loading…",
+    "pastEmpty": "No earlier versions available.",
+    "pastUnavailable": "Connect to the internet and reopen version history to retry.",
+    "installApple": "In Safari, tap Share → Add to Home Screen → Add.",
+    "installAndroid": "In Chrome, open the ⋮ menu and choose Install or Add to Home screen. Follow the prompts.",
+    "download": "Download offline HTML",
+    "browserUpdates": "Your browser checks for updates when you open this page.",
+    "updates": "To update this installed app, select “Check for updates and install”. The new version takes effect next time you open it.",
+    "downloadHelp": "Save the current version as an offline HTML file. This does not update the installed app. Download again for a newer version.",
+    "fixedVersion": "The HTML file never updates itself, even online. Download it again for a newer version.",
+    "author": "TaiOne sounds like Taiwan. If these little tools make your day a bit easier, I hope they’ll bring Taiwan a little closer to your heart.",
+    "feedback": "Report issue / suggestion / wish",
+    "checkUpdate": "Check for updates and install",
+    "checking": "Checking…",
+    "latest": "Already up to date.",
+    "updated": "Update saved. It will apply next time you open the app.",
+    "updateFailed": "Update failed. Try again when online.",
+    "summaryVatTemplate": "VN VAT Invoice ({rate}% · {dir})\nPre-tax: {preTax}\nVAT ({rate}%): {vat}\nTotal incl. VAT: {total}",
+    "summaryHkdTemplate": "VN quote before exemptions ({sector} · {pct}%)\nGross revenue: {gross}\nVAT ({vatPct}%): {vat}\nPIT ({pitPct}%): {pit}\nTotal tax: {totalTax}\nNet kept: {net}"
+  },
+  "vi": {
+    "name": "Tiếng Việt",
+    "appTitle": "Thuế GTGT & Hộ Kinh Doanh VN",
+    "regionBadge": "Chỉ tại VN",
+    "language": "Ngôn ngữ",
+    "auto": "Tự động",
+    "help": "Hướng dẫn & Quy định thuế",
+    "close": "Đóng",
+    "modeVat": "Hóa đơn GTGT (8% / 10% / 5%)",
+    "modeHkd": "Báo giá hộ kinh doanh",
+    "heroVatExcl": "Tổng thanh toán (gồm VAT)",
+    "heroVatIncl": "Giá chưa gồm VAT",
+    "heroHkdGross": "Báo giá · GTGT + TNCN trước miễn giảm",
+    "heroHkdNet": "Doanh thu cần xuất hóa đơn",
+    "heroSubVat": "Thuế GTGT ({rate}%): {vat}",
+    "heroSubHkdGross": "Thực nhận: {net} (thuế {pct}%)",
+    "heroSubHkdNet": "Thuế ({pct}%): {tax} · Thực nhận: {net}",
+    "pillVat8": "Giảm VAT 8% (07/2025–12/2026)",
+    "pillVat10": "Thuế suất chuẩn 10%",
+    "pillVat5": "Hàng thiết yếu 5%",
+    "pillHkd": "{sector} · {pct}%",
+    "bdPreTax": "Chưa VAT",
+    "bdVat": "VAT ({rate}%)",
+    "bdTotal": "Tổng cộng",
+    "bdGross": "Doanh thu",
+    "bdHkdVat": "GTGT ({pct}%)",
+    "bdHkdPit": "TNCN ({pct}%)",
+    "bdNetKept": "Thực nhận",
+    "thresholdUnder": "Nếu theo tháng: {annual}/năm ≤ 1 tỷ, được miễn năm 2026. Báo giá trên chưa áp dụng miễn thuế.",
+    "thresholdOver": "Nếu theo tháng: {annual}/năm > 1 tỷ. Báo giá chưa tính giảm trừ và phương pháp tính TNCN thực tế.",
+    "amountLabel": "Số tiền (VNĐ)",
+    "amountEquiv": "= {vnd} ₫ · {short}",
+    "dirLabel": "Chiều tính",
+    "dirVatExcl": "Chưa VAT → Đã gồm VAT",
+    "dirVatIncl": "Đã gồm VAT → Tách chưa VAT",
+    "dirHkdGross": "Doanh thu → Thuế & Thực nhận",
+    "dirHkdNet": "Muốn thực nhận → Giá báo",
+    "vatRateLabel": "Thuế suất GTGT",
+    "vat8Sub": "Giảm thuế (NQ 204)",
+    "vat10Sub": "Chuẩn / Loại trừ",
+    "vat5Sub": "Thiết yếu",
+    "hkdSectorLabel": "Ngành nghề · minh họa theo tỷ lệ",
+    "sectorGoods": "Bán buôn / Bán lẻ",
+    "sectorGoodsSub": "1.0% GTGT + 0.5% TNCN",
+    "sectorGoodsRelief": "0.8% GTGT + 0.5% TNCN",
+    "sectorProd": "Sản xuất / Vận tải",
+    "sectorProdSub": "3.0% GTGT + 1.5% TNCN",
+    "sectorProdRelief": "2.4% GTGT + 1.5% TNCN",
+    "sectorService": "Dịch vụ",
+    "sectorServiceSub": "5.0% GTGT + 2.0% TNCN",
+    "sectorServiceRelief": "4.0% GTGT + 2.0% TNCN",
+    "hkdReliefLabel": "Áp dụng giảm 20% mức tỷ lệ GTGT (NĐ 174/2025/NĐ-CP)",
+    "copySummary": "Sao chép kết quả",
+    "reset": "Đặt lại",
+    "copied": "Đã sao chép kết quả.",
+    "copyFallback": "Không sao chép được. Hãy chọn trực tiếp trên màn hình.",
+    "resetDone": "Đã đặt lại số liệu.",
+    "undo": "Hoàn tác",
+    "disclaimerShort": "Chỉ dùng tham khảo trên thiết bị (quy định VN 2025–2026), không phải tư vấn thuế hay pháp lý chính thức.",
+    "rulesHeading": "Căn cứ pháp lý Việt Nam 2025–2026",
+    "rulesVatNote": "Thuế GTGT 8% áp dụng từ 01/07/2025 đến hết 31/12/2026 theo Nghị quyết 204/2025/QH15 và Nghị định 174/2025/NĐ-CP (giảm từ 10% xuống 8% cho nhóm hàng hóa, dịch vụ đủ điều kiện; viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản, kim loại, khai khoáng và hàng chịu thuế TTĐB giữ mức 10% hoặc theo quy định).",
+    "rulesHkdNote": "Tỷ lệ chỉ dùng để báo giá cho giao dịch chịu thuế toàn phần. Từ 01/01/2026, doanh thu năm không quá 1 tỷ đồng được miễn theo NĐ 68 và 141/2026/NĐ-CP. Cần xác định riêng khoản giảm trừ, phương pháp tính và nghĩa vụ thuế cả năm.",
+    "regionHeading": "Phạm vi áp dụng & Miễn trừ trách nhiệm",
+    "regionNotice": "Thiết kế riêng cho hóa đơn GTGT và thuế Hộ kinh doanh tại Việt Nam (VN). Mọi tính toán chạy hoàn toàn ngoại tuyến trên máy, chỉ mang tính tham khảo và không thay thế tư vấn thuế, kế toán hoặc pháp lý chính thức. Vui lòng đối chiếu với Cơ quan thuế hoặc kế toán khi kê khai.",
+    "share": "Chia sẻ",
+    "shareCopied": "Đã sao chép liên kết.",
+    "shareFailed": "Không thể chia sẻ hoặc sao chép liên kết.",
+    "moreApps": "Ứng dụng khác của TaiOne ↗",
+    "moreAppsAria": "Ứng dụng khác của TaiOne (mở trong thẻ mới)",
+    "pastTitle": "Lịch sử phiên bản",
+    "pastCurrent": "Phiên bản hiện tại",
+    "pastHint": "Mở phiên bản cố định trong thẻ mới với cài đặt riêng hoặc tải tệp HTML. Phiên bản hiện tại không thay đổi.",
+    "openPast": "Mở",
+    "savePast": "Tải xuống",
+    "pastAll": "Hiện tất cả phiên bản",
+    "pastLoading": "Đang tải…",
+    "pastEmpty": "Chưa có phiên bản cũ.",
+    "pastUnavailable": "Kiểm tra kết nối rồi mở lại lịch sử phiên bản.",
+    "installApple": "Trong Safari, chạm Chia sẻ → Thêm vào MH chính → Thêm.",
+    "installAndroid": "Trong Chrome, mở trình đơn ⋮, chọn Cài đặt hoặc Thêm vào màn hình chính rồi làm theo hướng dẫn.",
+    "download": "Tải tệp HTML dùng ngoại tuyến",
+    "browserUpdates": "Trình duyệt kiểm tra cập nhật mỗi khi mở.",
+    "updates": "Để cập nhật ứng dụng đã cài, chọn “Kiểm tra và cài đặt bản cập nhật”. Phiên bản mới có hiệu lực vào lần mở tiếp theo.",
+    "downloadHelp": "Lưu phiên bản hiện tại dưới dạng HTML ngoại tuyến. Việc tải xuống không cập nhật ứng dụng đã cài. Hãy tải lại tệp sau khi cập nhật.",
+    "fixedVersion": "Tệp HTML không tự cập nhật ngay cả khi có mạng. Hãy tải lại để dùng phiên bản mới hơn.",
+    "author": "TaiOne nghe gần giống Taiwan, tên tiếng Anh của Đài Loan. Nếu bạn thích những công cụ nhỏ này, hy vọng bạn cũng sẽ yêu Đài Loan thêm một chút.",
+    "feedback": "Báo lỗi / góp ý / đề xuất ứng dụng",
+    "checkUpdate": "Kiểm tra và cài đặt bản cập nhật",
+    "checking": "Đang kiểm tra…",
+    "latest": "Bạn đang dùng phiên bản mới nhất.",
+    "updated": "Bản cập nhật sẽ có hiệu lực khi mở ứng dụng lần tới.",
+    "updateFailed": "Không thể cập nhật. Hãy kiểm tra kết nối và thử lại.",
+    "summaryVatTemplate": "Hóa đơn GTGT VN ({rate}% · {dir})\nChưa VAT: {preTax}\nVAT ({rate}%): {vat}\nTổng thanh toán: {total}",
+    "summaryHkdTemplate": "Báo giá trước miễn giảm ({sector} · {pct}%)\nDoanh thu: {gross}\nGTGT ({vatPct}%): {vat}\nTNCN ({pitPct}%): {pit}\nTổng thuế: {totalTax}\nThực nhận: {net}"
+  }
+};
+
+function matchLanguage(tag) {
+  if (!tag) return;
+  const [base] = String(tag).toLowerCase().replaceAll('_', '-').split('-');
+  if (Object.hasOwn(messages, base)) return base;
+}
+
+function detectLanguage(preferences, language) {
+  const primary = preferences?.[0] || language;
+  return matchLanguage(primary) || 'en';
+}
+
+if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, detectLanguage };
+</script>
+<script>
+'use strict';
+
+// Annual review is a maintenance checkpoint, not a statutory sunset.
+const LAW_META = Object.freeze({
+  region: 'VN',
+  taxYear: 2026,
+  effectiveFrom: '2025-07-01',
+  reviewDue: '2026-12-31',
+  authority: "Quốc hội · 204/2025/QH15",
+  officialUrl: 'https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-204-2025-qh15-ve-giam-thue-gia-tri-gia-tang-119250628082120511.htm'
+});
+
+function needsLawReview(now = new Date()) {
+  // Both jurisdictions use UTC+7, including at the year boundary.
+  return new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10) > LAW_META.reviewDue;
+}
+
+// Vietnam VAT Invoice (8% relief / 10% standard / 5% essential) &
+// Household Business (Ho kinh doanh) flat VAT + PIT calculation engine.
+// Based on Resolution 204/2025/QH15, Decree 174/2025/ND-CP, Circular 40/2021/TT-BTC,
+// Decrees 68/2026 and 141/2026 (annual threshold). All amounts in VND (integer).
+
+const VAT_RATES = [8, 10, 5];
+const MAX_VND = 1_000_000_000_000;
+
+const HKD_SECTORS = Object.freeze({
+  goods: Object.freeze({ vatPct: 1.0, pitPct: 0.5 }),
+  prod: Object.freeze({ vatPct: 3.0, pitPct: 1.5 }),
+  service: Object.freeze({ vatPct: 5.0, pitPct: 2.0 })
+});
+
+const THRESHOLD_2025_VND = 100_000_000;
+const THRESHOLD_2026_VND = 1_000_000_000;
+
+function clampAmount(val, fallback = 10_000_000) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(MAX_VND, Math.max(0, Math.round(n)));
+}
+
+function normalizeConfig(input = {}) {
+  const mode = input.mode === 'hkd' ? 'hkd' : 'vat';
+  const amount = clampAmount(input.amount, 10_000_000);
+  const vatRate = VAT_RATES.includes(Number(input.vatRate)) ? Number(input.vatRate) : 8;
+  const vatDir = input.vatDir === 'incl' ? 'incl' : 'excl';
+  const hkdSector = Object.hasOwn(HKD_SECTORS, input.hkdSector) ? input.hkdSector : 'goods';
+  const hkdDir = input.hkdDir === 'net' ? 'net' : 'gross';
+  const hkdRelief = Boolean(input.hkdRelief);
+  return { mode, amount, vatRate, vatDir, hkdSector, hkdDir, hkdRelief };
+}
+
+function calculateVat(amountInput, rateInput = 8, dir = 'excl') {
+  const amount = clampAmount(amountInput, 0);
+  const ratePct = VAT_RATES.includes(Number(rateInput)) ? Number(rateInput) : 8;
+  const direction = dir === 'incl' ? 'incl' : 'excl';
+
+  let preTax = 0;
+  let vat = 0;
+  let total = 0;
+
+  if (direction === 'excl') {
+    preTax = amount;
+    vat = Math.round(preTax * ratePct / 100);
+    total = preTax + vat;
+  } else {
+    total = amount;
+    preTax = Math.round(total * 100 / (100 + ratePct));
+    vat = total - preTax;
+  }
+
+  return {
+    ratePct,
+    direction,
+    preTax,
+    vat,
+    total,
+    effectiveSharePct: total > 0 ? (vat / total) * 100 : 0
+  };
+}
+
+function getHkdRates(sectorInput = 'goods', applyRelief = false) {
+  const sector = Object.hasOwn(HKD_SECTORS, sectorInput) ? sectorInput : 'goods';
+  const base = HKD_SECTORS[sector];
+  const vatPct = applyRelief ? +(base.vatPct * 0.8).toFixed(2) : base.vatPct;
+  const pitPct = base.pitPct;
+  const totalPct = +(vatPct + pitPct).toFixed(2);
+  return { sector, applyRelief: Boolean(applyRelief), vatPct, pitPct, totalPct };
+}
+
+function calculateHkd(amountInput, sectorInput = 'goods', dir = 'gross', applyRelief = false) {
+  const amount = clampAmount(amountInput, 0);
+  const rates = getHkdRates(sectorInput, applyRelief);
+  const direction = dir === 'net' ? 'net' : 'gross';
+  // Integer thousandths keep half-dong ties exact for all supported rates.
+  const vatUnits = Math.round(rates.vatPct * 10);
+  const pitUnits = Math.round(rates.pitPct * 10);
+  const tax = (quote, units) => Math.round(quote * units / 1000);
+  let gross = amount;
+  if (direction === 'net') {
+    // Together the two rounded taxes differ from their exact sum by at most 1.
+    // Start at the lower bound and choose the first quote that hits the target.
+    const retained = 1000 - vatUnits - pitUnits;
+    gross = Math.max(0, Math.ceil((amount - 1) * 1000 / retained));
+    while (gross - tax(gross, vatUnits) - tax(gross, pitUnits) < amount) gross++;
+  }
+
+  const vat = tax(gross, vatUnits);
+  const pit = tax(gross, pitUnits);
+  const totalTax = vat + pit;
+  const net = Math.max(0, gross - totalTax);
+  const annualized = gross * 12;
+
+  return {
+    ...rates,
+    direction,
+    gross,
+    vat,
+    pit,
+    totalTax,
+    net,
+    annualized,
+    below2026ThresholdMonthly: annualized <= THRESHOLD_2026_VND,
+    below2026ThresholdDirect: gross <= THRESHOLD_2026_VND,
+    below2025ThresholdDirect: gross <= THRESHOLD_2025_VND
+  };
+}
+
+function evaluateCalculation(input) {
+  const cfg = normalizeConfig(input);
+  const vat = calculateVat(cfg.amount, cfg.vatRate, cfg.vatDir);
+  const hkd = calculateHkd(cfg.amount, cfg.hkdSector, cfg.hkdDir, cfg.hkdRelief);
+  return { config: cfg, vat, hkd };
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {
+    LAW_META, needsLawReview,
+    VAT_RATES,
+    HKD_SECTORS,
+    THRESHOLD_2025_VND,
+    THRESHOLD_2026_VND,
+    MAX_VND,
+    clampAmount,
+    normalizeConfig,
+    calculateVat,
+    getHkdRates,
+    calculateHkd,
+    evaluateCalculation
+  };
+}
+</script>
+<script>
+'use strict';
+
+const el = id => document.getElementById(id);
+const storageKey = 'vn-vat-invoice.language';
+const stateKey = 'vn-vat-invoice.state.v1';
+const language = el('language');
+const dialog = document.querySelector('dialog');
+const toast = el('toast');
+const toastText = el('toastText');
+const undoBtn = el('undoBtn');
+
+const DEFAULT_STATE = Object.freeze({
+  schemaVersion: 1,
+  mode: 'vat',
+  amount: 10_000_000,
+  vatRate: 8,
+  vatDir: 'excl',
+  hkdSector: 'goods',
+  hkdDir: 'gross',
+  hkdRelief: false
+});
+
+let state = loadState();
+let lastUndoSnapshot = null;
+let toastTimer = 0;
+
+function showToast(message, options = {}) {
+  if (!toast || !toastText) return;
+  const durationMs = options.durationMs ?? 1800;
+  clearTimeout(toastTimer);
+  toastText.textContent = String(message ?? '');
+  if (options.canUndo && undoBtn) {
+    undoBtn.hidden = false;
+    toast.classList.add('has-action');
+  } else if (undoBtn) {
+    undoBtn.hidden = true;
+    toast.classList.remove('has-action');
+  }
+  if (typeof toast.showPopover === 'function') {
+    try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
+    try { toast.showPopover(); } catch {}
+  }
+  toast.classList.add('show');
+  toastTimer = setTimeout(() => {
+    toast.classList.remove('show', 'has-action');
+    if (undoBtn) undoBtn.hidden = true;
+    if (typeof toast.hidePopover === 'function') {
+      try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
+    }
+  }, durationMs);
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem('archive:vn-vat-invoice:v001:' + stateKey);
+    if (!raw) return normalizeConfig(DEFAULT_STATE);
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return normalizeConfig(DEFAULT_STATE);
+    return normalizeConfig(parsed);
+  } catch {
+    return normalizeConfig(DEFAULT_STATE);
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem('archive:vn-vat-invoice:v001:' + stateKey, JSON.stringify({ ...state, schemaVersion: 1 }));
+  } catch {
+    // Ignore storage quota or private mode restrictions cleanly.
+  }
+}
+
+let choice = matchLanguage(new URLSearchParams(location.search).get('lang'));
+try { choice ||= matchLanguage(localStorage.getItem('archive:vn-vat-invoice:v001:' + storageKey)); } catch {}
+el('version').textContent = RELEASE;
+language.add(new Option('', 'auto'));
+for (const [code, text] of Object.entries(messages)) language.add(new Option(text.name, code));
+
+function currentLang() {
+  return choice || detectLanguage(navigator.languages, navigator.language);
+}
+
+function formatVnd(amount) {
+  return Math.round(amount).toLocaleString('en-US') + ' ₫';
+}
+
+function formatShortVnd(amount, code) {
+  if (amount >= 1_000_000_000) {
+    const val = +(amount / 1_000_000_000).toFixed(2);
+    return val + (code === 'vi' ? ' tỷ' : 'B VND');
+  }
+  if (amount >= 1_000_000) {
+    const val = +(amount / 1_000_000).toFixed(2);
+    return val + (code === 'vi' ? ' triệu' : 'M VND');
+  }
+  if (amount >= 1_000) {
+    const val = +(amount / 1_000).toFixed(1);
+    return val + (code === 'vi' ? ' nghìn' : 'k VND');
+  }
+  return amount + ' ₫';
+}
+
+function updateLawNotice() {
+  const banner = el('lawWarning');
+  banner.hidden = !needsLawReview();
+  banner.textContent = currentLang() === 'en'
+    ? 'Review due. Check the latest official guidance before using these estimates.'
+    : 'Đã đến hạn rà soát. Hãy kiểm tra thông báo chính thức mới nhất trước khi dùng kết quả.';
+  for (const node of document.querySelectorAll('.law-source')) {
+    node.textContent = LAW_META.taxYear + ' · ' + LAW_META.authority;
+    node.title = LAW_META.officialUrl;
+  }
+}
+document.addEventListener('visibilitychange', updateLawNotice);
+window.addEventListener('pageshow', updateLawNotice);
+
+function translate() {
+  updateLawNotice();
+  const code = currentLang();
+  const t = messages[code];
+  document.documentElement.lang = code;
+  document.documentElement.dir = 'ltr';
+  document.title = t.appTitle;
+  el('appTitle').textContent = t.appTitle;
+  language.options[0].textContent = t.auto;
+  language.value = choice || 'auto';
+  for (const id of ['language', 'help', 'close']) {
+    const node = el(id);
+    if (node) node.setAttribute('aria-label', t[id]);
+  }
+  for (const node of document.querySelectorAll('[data-text]')) {
+    const key = node.dataset.text;
+    if (Object.hasOwn(t, key)) node.textContent = t[key];
+  }
+  const moreApps = el('moreApps');
+  if (moreApps) moreApps.setAttribute('aria-label', t.moreAppsAria);
+  const fb = el('feedback');
+  if (fb) {
+    const ver = typeof RELEASE === 'string' ? RELEASE : '';
+    const params = new URLSearchParams({ app: 'vn-vat-invoice', v: ver, lang: code });
+    fb.setAttribute('href', 'https://peterkuo.github.io/webApps/feedback/?' + params.toString());
+  }
+  render();
+}
+
+language.onchange = () => {
+  choice = matchLanguage(language.value);
+  try {
+    if (choice) localStorage.setItem('archive:vn-vat-invoice:v001:' + storageKey, choice);
+    else localStorage.removeItem('archive:vn-vat-invoice:v001:' + storageKey);
+  } catch {}
+  if (location.protocol !== 'file:') {
+    const url = new URL(location.href);
+    url.searchParams.delete('lang');
+    history.replaceState(null, '', url);
+  }
+  translate();
+};
+
+window.addEventListener('languagechange', () => { if (!choice) translate(); });
+el('help').onclick = () => dialog.showModal();
+
+const shareBtn = el('share');
+if (shareBtn) {
+  shareBtn.onclick = async () => {
+    const code = currentLang();
+    const t = messages[code];
+    const url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : '';
+    const title = document.title;
+    const summary = url ? `${title} — ${url}` : title;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share(url ? { title, text: title, url } : { title, text: title });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(summary);
+        showToast(t.shareCopied);
+        return;
+      } catch {}
+    }
+    try {
+      const area = document.createElement('textarea');
+      area.value = summary;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      showToast(ok ? t.shareCopied : t.shareFailed);
+    } catch {
+      showToast(t.shareFailed);
+    }
+  };
+}
+
+function sectorName(sector, t) {
+  if (sector === 'prod') return t.sectorProd;
+  if (sector === 'service') return t.sectorService;
+  return t.sectorGoods;
+}
+
+function render() {
+  const code = currentLang();
+  const t = messages[code];
+  const evalRes = evaluateCalculation(state);
+  state = evalRes.config;
+
+  // Mode tabs
+  for (const btn of document.querySelectorAll('[data-mode]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.mode));
+  }
+
+  const isHkd = state.mode === 'hkd';
+  el('vatGroup').hidden = isHkd;
+  el('hkdGroup').hidden = !isHkd;
+  el('bdCell4').hidden = !isHkd;
+  el('breakdownGrid').classList.toggle('four-cols', isHkd);
+  el('thresholdHint').hidden = !isHkd;
+
+  // Direction button labels
+  const dirA = el('dirBtnA');
+  const dirB = el('dirBtnB');
+  if (isHkd) {
+    dirA.textContent = t.dirHkdGross;
+    dirB.textContent = t.dirHkdNet;
+    dirA.setAttribute('aria-pressed', String(state.hkdDir === 'gross'));
+    dirB.setAttribute('aria-pressed', String(state.hkdDir === 'net'));
+  } else {
+    dirA.textContent = t.dirVatExcl;
+    dirB.textContent = t.dirVatIncl;
+    dirA.setAttribute('aria-pressed', String(state.vatDir === 'excl'));
+    dirB.setAttribute('aria-pressed', String(state.vatDir === 'incl'));
+  }
+
+  // Rate / Sector active states
+  for (const btn of document.querySelectorAll('[data-vat]')) {
+    btn.setAttribute('aria-pressed', String(Number(btn.dataset.vat) === state.vatRate));
+  }
+  for (const btn of document.querySelectorAll('[data-sector]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.sector === state.hkdSector));
+  }
+
+  // HKD rates display with or without 20% VAT relief
+  const goodsRates = getHkdRates('goods', state.hkdRelief);
+  const prodRates = getHkdRates('prod', state.hkdRelief);
+  const servRates = getHkdRates('service', state.hkdRelief);
+  el('sectorRateGoods').textContent = goodsRates.totalPct.toFixed(1) + '%';
+  el('sectorRateProd').textContent = prodRates.totalPct.toFixed(1) + '%';
+  el('sectorRateService').textContent = servRates.totalPct.toFixed(1) + '%';
+  el('sectorSubGoods').textContent = state.hkdRelief ? t.sectorGoodsRelief : t.sectorGoodsSub;
+  el('sectorSubProd').textContent = state.hkdRelief ? t.sectorProdRelief : t.sectorProdSub;
+  el('sectorSubService').textContent = state.hkdRelief ? t.sectorServiceRelief : t.sectorServiceSub;
+  el('hkdReliefBtn').setAttribute('aria-pressed', String(state.hkdRelief));
+
+  // Hero & Breakdown
+  if (!isHkd) {
+    const v = evalRes.vat;
+    el('heroLabel').textContent = v.direction === 'excl' ? t.heroVatExcl : t.heroVatIncl;
+    el('statusPill').textContent = v.ratePct === 8 ? t.pillVat8 : v.ratePct === 10 ? t.pillVat10 : t.pillVat5;
+    el('heroOutput').textContent = formatVnd(v.direction === 'excl' ? v.total : v.preTax);
+    el('heroSub').textContent = t.heroSubVat
+      .replaceAll('{rate}', String(v.ratePct))
+      .replaceAll('{vat}', formatVnd(v.vat));
+
+    el('bdLabel1').textContent = t.bdPreTax;
+    el('bdVal1').textContent = formatVnd(v.preTax);
+    el('bdLabel2').textContent = t.bdVat.replaceAll('{rate}', String(v.ratePct));
+    el('bdVal2').textContent = formatVnd(v.vat);
+    el('bdLabel3').textContent = t.bdTotal;
+    el('bdVal3').textContent = formatVnd(v.total);
+  } else {
+    const h = evalRes.hkd;
+    const sName = sectorName(h.sector, t);
+    el('heroLabel').textContent = h.direction === 'gross' ? t.heroHkdGross : t.heroHkdNet;
+    el('statusPill').textContent = t.pillHkd
+      .replace('{sector}', sName)
+      .replace('{pct}', String(h.totalPct));
+    el('heroOutput').textContent = formatVnd(h.direction === 'gross' ? h.totalTax : h.gross);
+    if (h.direction === 'gross') {
+      el('heroSub').textContent = t.heroSubHkdGross
+        .replace('{net}', formatVnd(h.net))
+        .replace('{pct}', String(h.totalPct));
+    } else {
+      el('heroSub').textContent = t.heroSubHkdNet
+        .replace('{pct}', String(h.totalPct))
+        .replace('{tax}', formatVnd(h.totalTax))
+        .replace('{net}', formatVnd(h.net));
+    }
+
+    el('bdLabel1').textContent = t.bdGross;
+    el('bdVal1').textContent = formatVnd(h.gross);
+    el('bdLabel2').textContent = t.bdHkdVat.replace('{pct}', String(h.vatPct));
+    el('bdVal2').textContent = formatVnd(h.vat);
+    el('bdLabel3').textContent = t.bdHkdPit.replace('{pct}', String(h.pitPct));
+    el('bdVal3').textContent = formatVnd(h.pit);
+    el('bdLabel4').textContent = t.bdNetKept;
+    el('bdVal4').textContent = formatVnd(h.net);
+
+    const hint = el('thresholdHint');
+    const annualStr = formatVnd(h.annualized);
+    hint.textContent = (h.below2026ThresholdMonthly ? t.thresholdUnder : t.thresholdOver)
+      .replace('{annual}', annualStr);
+    hint.classList.toggle('is-over', !h.below2026ThresholdMonthly);
+  }
+
+  // Input sync
+  const amountInput = el('amountInput');
+  if (document.activeElement !== amountInput) amountInput.value = String(state.amount);
+  document.querySelector('.hero-card').hidden = false;
+  el('copySummary').disabled = false;
+  el('amountEquiv').textContent = state.amount < 1000 ? formatVnd(state.amount) : t.amountEquiv
+    .replace('{vnd}', Math.round(state.amount).toLocaleString('en-US'))
+    .replace('{short}', formatShortVnd(state.amount, code));
+}
+
+// Event wiring
+for (const btn of document.querySelectorAll('[data-mode]')) {
+  btn.onclick = () => {
+    state = normalizeConfig({ ...state, mode: btn.dataset.mode });
+    saveState();
+    render();
+  };
+}
+
+for (const btn of document.querySelectorAll('[data-dir]')) {
+  btn.onclick = () => {
+    const pick = btn.dataset.dir;
+    if (state.mode === 'hkd') {
+      state = normalizeConfig({ ...state, hkdDir: pick === 'b' ? 'net' : 'gross' });
+    } else {
+      state = normalizeConfig({ ...state, vatDir: pick === 'b' ? 'incl' : 'excl' });
+    }
+    saveState();
+    render();
+  };
+}
+
+for (const btn of document.querySelectorAll('[data-vat]')) {
+  btn.onclick = () => {
+    state = normalizeConfig({ ...state, vatRate: Number(btn.dataset.vat) });
+    saveState();
+    render();
+  };
+}
+
+for (const btn of document.querySelectorAll('[data-sector]')) {
+  btn.onclick = () => {
+    state = normalizeConfig({ ...state, hkdSector: btn.dataset.sector });
+    saveState();
+    render();
+  };
+}
+
+el('hkdReliefBtn').onclick = () => {
+  state = normalizeConfig({ ...state, hkdRelief: !state.hkdRelief });
+  saveState();
+  render();
+};
+
+function updateAmount(next) {
+  state = normalizeConfig({ ...state, amount: next });
+  saveState();
+  render();
+}
+
+el('amountDown').onclick = () => updateAmount(Math.max(0, state.amount - 500_000));
+el('amountUp').onclick = () => updateAmount(state.amount + 500_000);
+el('amountInput').oninput = () => {
+  if (!el('amountInput').validity.valid) {
+    document.querySelector('.hero-card').hidden = true;
+    el('copySummary').disabled = true;
+    el('amountEquiv').textContent = '0–1,000,000,000,000 VND · Δ 1';
+    return;
+  }
+  updateAmount(el('amountInput').valueAsNumber);
+};
+
+for (const btn of document.querySelectorAll('[data-preset]')) {
+  btn.onclick = () => updateAmount(Number(btn.dataset.preset));
+}
+
+el('copySummary').onclick = async () => {
+  const code = currentLang();
+  const t = messages[code];
+  const res = evaluateCalculation(state);
+  let text = '';
+  if (state.mode === 'vat') {
+    const v = res.vat;
+    text = t.summaryVatTemplate
+      .replaceAll('{rate}', String(v.ratePct))
+      .replace('{dir}', v.direction === 'excl' ? t.dirVatExcl : t.dirVatIncl)
+      .replace('{preTax}', formatVnd(v.preTax))
+      .replace('{vat}', formatVnd(v.vat))
+      .replace('{total}', formatVnd(v.total));
+  } else {
+    const h = res.hkd;
+    text = t.summaryHkdTemplate
+      .replace('{sector}', sectorName(h.sector, t))
+      .replace('{pct}', String(h.totalPct))
+      .replace('{gross}', formatVnd(h.gross))
+      .replace('{vatPct}', String(h.vatPct))
+      .replace('{vat}', formatVnd(h.vat))
+      .replace('{pitPct}', String(h.pitPct))
+      .replace('{pit}', formatVnd(h.pit))
+      .replace('{totalTax}', formatVnd(h.totalTax))
+      .replace('{net}', formatVnd(h.net)) + '\n' + el('thresholdHint').textContent;
+  }
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      showToast(t.copied);
+    } else {
+      showToast(t.copyFallback);
+    }
+  } catch {
+    showToast(t.copyFallback);
+  }
+};
+
+el('resetBtn').onclick = () => {
+  lastUndoSnapshot = { ...state };
+  state = normalizeConfig(DEFAULT_STATE);
+  saveState();
+  render();
+  showToast(messages[currentLang()].resetDone, { durationMs: 4200, canUndo: true });
+};
+
+undoBtn.onclick = () => {
+  if (!lastUndoSnapshot) return;
+  state = normalizeConfig(lastUndoSnapshot);
+  lastUndoSnapshot = null;
+  saveState();
+  render();
+  clearTimeout(toastTimer);
+  toast.classList.remove('show', 'has-action');
+  undoBtn.hidden = true;
+  if (typeof toast.hidePopover === 'function') {
+    try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
+  }
+};
+
+document.addEventListener('keydown', event => {
+  if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (!dialog.open) {
+      event.preventDefault();
+      dialog.showModal();
+    }
+  }
+});
+
+window.addEventListener('error', () => {
+  showToast('Unexpected error. Use Reset if display looks wrong.', { durationMs: 3000 });
+});
+window.addEventListener('unhandledrejection', () => {
+  showToast('Unexpected error. Use Reset if display looks wrong.', { durationMs: 3000 });
+});
+
+translate();
+</script>
+<script>
+(function enableDownload() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const link = document.createElement('a');
+  link.href = location.pathname;
+  link.download = 'vn-vat-invoice-' + RELEASE + '.html';
+  link.dataset.text = 'download';
+  link.textContent = messages[document.documentElement.lang].download;
+  document.querySelector('dialog footer')?.prepend(link);
+  document.addEventListener('keydown',event=>{
+    if (event.defaultPrevented || !event.cancelable || event.altKey || event.shiftKey ||
+        event.ctrlKey===event.metaKey || event.key.toLowerCase()!=='s') return;
+    event.preventDefault();
+    if (!event.repeat) link.click();
+  });
+})();
+</script>
+</body>
+</html>
