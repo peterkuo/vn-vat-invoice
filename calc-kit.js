@@ -558,6 +558,233 @@ function checkLawReviewDue(lawMeta, now = new Date()) {
   };
 }
 
+  // --- [guardrails] ---
+// calculator-kit v1.1 Shared Engineering Guardrails.
+// Hoisted once into the mother runtime so every app inherits identical protection against:
+// - non-plain objects, Symbol keys, non-enumerable own keys, unknown keys, explicit undefined
+// - malformed URL hashes (leading '?', empty segments '#k=1&&', bare fragments, duplicates, bad encoding)
+// - conflicting input.evaluationDate vs options.evaluationDate
+// - float precision loss at Number.MAX_SAFE_INTEGER in minor-unit currency formatters
+// - float-imprecise toFixed() rounding on major-unit inputs (exact decimal BigInt HALF_UP)
+function assertPlainObjectKeys(obj, allowedKeys, {
+  allowUndefinedValues = false,
+  rejectAccessors = false,
+  label = 'input'
+} = {}) {
+  if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+    throw new TypeError(`${label} must be a plain object`);
+  }
+  const proto = Object.getPrototypeOf(obj);
+  if (proto !== Object.prototype && proto !== null) {
+    throw new TypeError(`${label} must be a plain object`);
+  }
+  const allowed = allowedKeys instanceof Set ? allowedKeys : new Set(allowedKeys || []);
+  for (const key of Reflect.ownKeys(obj)) {
+    if (typeof key === 'symbol') {
+      throw new TypeError(`${label} cannot contain Symbol keys`);
+    }
+    if (!Object.prototype.propertyIsEnumerable.call(obj, key)) {
+      throw new TypeError(`${label} cannot contain non-enumerable key "${key}"`);
+    }
+    if (!allowed.has(key)) {
+      throw new TypeError(`Unknown key "${key}" in ${label}`);
+    }
+    if (rejectAccessors) {
+      const desc = Object.getOwnPropertyDescriptor(obj, key);
+      if (desc && (typeof desc.get === 'function' || typeof desc.set === 'function')) {
+        throw new TypeError(`${label} key "${key}" cannot be an accessor property`);
+      }
+    }
+    if (!allowUndefinedValues && obj[key] === undefined) {
+      throw new TypeError(`${label} key "${key}" cannot be explicitly undefined`);
+    }
+  }
+  return true;
+}
+function parseStrictScenarioHash(rawHash, allowedKeys) {
+  if (rawHash === undefined || rawHash === null) {
+    return { status: 'empty', params: Object.create(null), reason: null };
+  }
+  if (typeof rawHash !== 'string') {
+    return { status: 'invalid', params: null, reason: 'hash-not-string' };
+  }
+  const stripped = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
+  if (stripped === '') {
+    return { status: 'empty', params: Object.create(null), reason: null };
+  }
+  if (stripped.startsWith('?')) {
+    return { status: 'invalid', params: null, reason: 'leading-question-mark' };
+  }
+
+  const allowed = allowedKeys instanceof Set ? allowedKeys : new Set(allowedKeys || []);
+  const segments = stripped.split('&');
+  const params = Object.create(null);
+
+  for (const seg of segments) {
+    if (seg === '') {
+      return { status: 'invalid', params: null, reason: 'empty-hash-segment' };
+    }
+    const eqIdx = seg.indexOf('=');
+    if (eqIdx <= 0) {
+      return { status: 'invalid', params: null, reason: 'missing-equals-or-key' };
+    }
+    const rawKey = seg.slice(0, eqIdx);
+    const rawVal = seg.slice(eqIdx + 1);
+    let key;
+    let val;
+    try {
+      key = decodeURIComponent(rawKey.replace(/\+/g, ' '));
+      val = decodeURIComponent(rawVal.replace(/\+/g, ' '));
+    } catch {
+      return { status: 'invalid', params: null, reason: 'malformed-percent-encoding' };
+    }
+    if (!allowed.has(key)) {
+      return { status: 'invalid', params: null, reason: `unknown-hash-key:${key}` };
+    }
+    if (Object.prototype.hasOwnProperty.call(params, key)) {
+      return { status: 'invalid', params: null, reason: `duplicate-hash-key:${key}` };
+    }
+    params[key] = val;
+  }
+
+  return { status: 'valid', params, reason: null };
+}
+function resolveEvaluationDateStrict(inputDate, optionsDate, fallbackDate) {
+  const hasIn = inputDate !== undefined;
+  const hasOpt = optionsDate !== undefined;
+
+  if (hasIn && typeof inputDate !== 'string') {
+    return { ok: false, date: null, reason: 'invalid-input-evaluation-date' };
+  }
+  if (hasOpt && typeof optionsDate !== 'string') {
+    return { ok: false, date: null, reason: 'invalid-options-evaluation-date' };
+  }
+
+  const inTrim = hasIn ? inputDate.trim() : null;
+  const optTrim = hasOpt ? optionsDate.trim() : null;
+
+  if (hasIn && hasOpt && inTrim !== optTrim) {
+    return { ok: false, date: null, reason: 'conflicting-evaluation-dates' };
+  }
+
+  const chosen = hasOpt ? optTrim : (hasIn ? inTrim : fallbackDate);
+  const parsed = parseStrictIsoDate(chosen);
+  if (parsed.status !== 'ok') {
+    return { ok: false, date: null, reason: parsed.reason || 'invalid-evaluation-date' };
+  }
+  return { ok: true, date: parsed.value.iso, reason: null };
+}
+
+function groupDigitsStandard(intStr, sep) {
+  if (!sep || intStr.length <= 3) return intStr;
+  let out = '';
+  let count = 0;
+  for (let i = intStr.length - 1; i >= 0; i--) {
+    if (count > 0 && count % 3 === 0) out = sep + out;
+    out = intStr[i] + out;
+    count += 1;
+  }
+  return out;
+}
+
+function groupDigitsIndian(intStr, sep) {
+  if (!sep || intStr.length <= 3) return intStr;
+  const last3 = intStr.slice(-3);
+  const head = intStr.slice(0, -3);
+  let out = '';
+  let count = 0;
+  for (let i = head.length - 1; i >= 0; i--) {
+    if (count > 0 && count % 2 === 0) out = sep + out;
+    out = head[i] + out;
+    count += 1;
+  }
+  return out + sep + last3;
+}
+function formatMinorCurrencyBigInt(minor, {
+  digits = 2,
+  decimal = '.',
+  group = ',',
+  symbol = '',
+  symbolPosition = 'prefix',
+  space = '',
+  indianGrouping = false,
+  signed = false
+} = {}) {
+  if (!Number.isInteger(digits) || digits < 0 || digits > 6) {
+    throw new RangeError(`Unsupported digits: ${digits}`);
+  }
+  let bigVal;
+  if (typeof minor === 'bigint') {
+    bigVal = minor;
+  } else if (typeof minor === 'number') {
+    if (!Number.isSafeInteger(minor)) {
+      throw new RangeError('Numeric minor amount must be a safe integer or BigInt');
+    }
+    bigVal = BigInt(minor);
+  } else if (typeof minor === 'string' && /^-?\d+$/.test(minor.trim())) {
+    bigVal = BigInt(minor.trim());
+  } else {
+    throw new TypeError('Minor amount must be a BigInt, safe integer, or integer string');
+  }
+
+  const neg = bigVal < 0n;
+  const abs = neg ? -bigVal : bigVal;
+  const scale = 10n ** BigInt(digits);
+  const wholeStr = (abs / scale).toString();
+  const grouped = indianGrouping
+    ? groupDigitsIndian(wholeStr, group)
+    : groupDigitsStandard(wholeStr, group);
+  const fracStr = digits > 0
+    ? decimal + (abs % scale).toString().padStart(digits, '0')
+    : '';
+  const numBody = grouped + fracStr;
+  const signPrefix = neg ? '−' : (signed && abs > 0n ? '+' : '');
+
+  if (!symbol) return signPrefix + numBody;
+  if (symbolPosition === 'suffix') {
+    return signPrefix + numBody + space + symbol;
+  }
+  return signPrefix + symbol + space + numBody;
+}
+function roundMajorNumberToMinorBigInt(n, digits = 2, mode = 'HALF_UP') {
+  if (!ROUNDING_MODES.includes(mode)) {
+    throw new RangeError(`Unknown rounding mode: ${mode}`);
+  }
+  if (typeof n !== 'number') {
+    throw new TypeError('Major amount must be a finite number');
+  }
+  if (!Number.isFinite(n)) {
+    throw new RangeError('Major amount must be finite');
+  }
+  if (!Number.isInteger(digits) || digits < 0 || digits > 6) {
+    throw new RangeError(`Unsupported digits: ${digits}`);
+  }
+  if (Math.abs(n) > 1e20) {
+    throw new RangeError('Major amount exceeds supported decimal range');
+  }
+  if (n === 0) return 0n;
+
+  const neg = n < 0;
+  const rawStr = Math.abs(n).toString();
+  const [mantissa, expPart] = rawStr.split(/[eE]/);
+  const exp = expPart ? parseInt(expPart, 10) : 0;
+  const dotIdx = mantissa.indexOf('.');
+  const fracLen = dotIdx === -1 ? 0 : mantissa.length - dotIdx - 1;
+  const allDigits = (dotIdx === -1 ? mantissa : mantissa.slice(0, dotIdx) + mantissa.slice(dotIdx + 1))
+    .replace(/^0+(?=\d)/, '');
+
+  const shift = exp - fracLen + digits;
+  let result;
+  if (shift >= 0) {
+    result = BigInt(allDigits) * (10n ** BigInt(shift));
+  } else {
+    const den = 10n ** BigInt(-shift);
+    const num = BigInt(allDigits) * (neg ? -1n : 1n);
+    return divRoundBigInt(num, den, mode);
+  }
+  return neg && result !== 0n ? -result : result;
+}
+
   // --- [primitives] ---
 // The 12 typed calculation primitives of calculator-kit.
 // All monetary and integer values operate on BigInt minor units or exact Rational fractions.
@@ -731,66 +958,145 @@ function p04LookupRange(rows, rawValue, field = 'value') {
 // P05: Progressive (Marginal) & Whole (Cliff) Tiers
 function p05Tiers(mode, rawAmount, tiers, {
   rateDenominator = 10000n,
+  thresholdScale = 1n,
   roundAt = 'perTier',
   rounding = 'HALF_UP'
 } = {}) {
   const amount = toBigIntStrict(rawAmount);
   if (amount < 0n) return { status: 'outOfRange', value: null, reason: 'negative-tier-base' };
   const den = toBigIntStrict(rateDenominator);
+  if (den <= 0n) return { status: 'invalid', value: null, reason: 'non-positive-rate-denominator' };
+  const scale = toBigIntStrict(thresholdScale);
+  if (scale <= 0n) return { status: 'invalid', value: null, reason: 'non-positive-threshold-scale' };
+  if (!Array.isArray(tiers) || tiers.length === 0) {
+    return { status: 'blocked', value: null, reason: 'empty-tiers' };
+  }
+
+  // P1-04: Validate complete tier table structure upfront for BOTH 'whole' and 'progressive' modes
+  // so malformed higher tiers ([100, 50] or [null, 50]) can NEVER hide behind small input amounts!
+  const normalizedTiers = [];
+  let checkPrevScaledUpper = 0n;
+  let hasPrevScaledUpper = false;
+  for (let i = 0; i < tiers.length; i++) {
+    const tier = tiers[i];
+    if (!tier || typeof tier !== 'object') {
+      return { status: 'blocked', value: null, reason: 'invalid-tier-entry' };
+    }
+    const isUnbounded = tier.upTo === null || tier.upTo === undefined;
+    if (isUnbounded && i < tiers.length - 1) {
+      return { status: 'blocked', value: null, reason: 'unbounded-tier-not-last' };
+    }
+    const unscaledUpper = isUnbounded ? null : toBigIntStrict(tier.upTo);
+    if (unscaledUpper !== null && unscaledUpper < 0n) {
+      return { status: 'blocked', value: null, reason: 'negative-tier-upper' };
+    }
+    const upper = unscaledUpper === null ? null : unscaledUpper * scale;
+    if (upper !== null && hasPrevScaledUpper && upper <= checkPrevScaledUpper) {
+      return { status: 'blocked', value: null, reason: 'unsorted-tiers' };
+    }
+    const rateNum = toBigIntStrict(tier.rateNum);
+    const fixedMinor = tier.fixedMinor !== undefined && tier.fixedMinor !== null
+      ? toBigIntStrict(tier.fixedMinor)
+      : 0n;
+    normalizedTiers.push({
+      unscaledUpper,
+      upper,
+      upperInclusive: tier.upperInclusive !== false,
+      rateNum,
+      fixedMinor
+    });
+    if (upper !== null) {
+      checkPrevScaledUpper = upper;
+      hasPrevScaledUpper = true;
+    }
+  }
 
   if (mode === 'whole') {
-    for (const tier of tiers) {
-      const upper = tier.upTo === null || tier.upTo === undefined ? null : toBigIntStrict(tier.upTo);
-      const inc = tier.upperInclusive !== false;
-      if (upper === null || (inc ? amount <= upper : amount < upper)) {
-        const rateNum = toBigIntStrict(tier.rateNum);
-        const fixed = tier.fixedMinor ? toBigIntStrict(tier.fixedMinor) : 0n;
-        const variable = divRoundBigInt(amount * rateNum, den, rounding);
+    for (const tier of normalizedTiers) {
+      if (tier.upper === null || (tier.upperInclusive ? amount <= tier.upper : amount < tier.upper)) {
+        const variable = divRoundBigInt(amount * tier.rateNum, den, rounding);
+        const charge = tier.fixedMinor + variable;
         return {
           status: 'ok',
-          value: fixed + variable,
-          breakdown: [{ tierUpTo: upper, taxable: amount, charge: fixed + variable }]
+          value: charge,
+          marginalRateNum: tier.rateNum,
+          thresholdScale: scale,
+          breakdown: [{
+            tierUpTo: tier.unscaledUpper,
+            scaledUpTo: tier.upper,
+            rateNum: tier.rateNum,
+            taxable: amount,
+            charge
+          }]
         };
       }
     }
     return { status: 'outOfRange', value: null, reason: 'above-all-whole-tiers' };
   }
 
+  let prevUnscaledUpper = 0n;
   let prevUpper = 0n;
   let totalMinor = 0n;
   let unroundedNumerator = 0n;
+  let marginalRateNum = 0n;
   const breakdown = [];
 
-  for (const tier of tiers) {
-    const upper = tier.upTo === null || tier.upTo === undefined ? null : toBigIntStrict(tier.upTo);
-    if (upper !== null && upper < prevUpper) {
-      return { status: 'blocked', value: null, reason: 'unsorted-tiers' };
+  for (const tier of normalizedTiers) {
+    const { unscaledUpper, upper, rateNum } = tier;
+    if (amount > prevUpper || (prevUpper === 0n && amount === 0n)) {
+      marginalRateNum = rateNum;
     }
     if (amount <= prevUpper) {
-      breakdown.push({ from: prevUpper, upTo: upper, taxable: 0n, charge: 0n });
-      if (upper !== null) prevUpper = upper;
-      continue;
-    }
-    const sliceTop = upper === null ? amount : (amount < upper ? amount : upper);
-    const taxable = sliceTop - prevUpper;
-    const rateNum = toBigIntStrict(tier.rateNum);
-
-    if (roundAt === 'perTier') {
-      const charge = divRoundBigInt(taxable * rateNum, den, rounding);
-      totalMinor += charge;
-      breakdown.push({ from: prevUpper, upTo: upper, taxable, charge });
+      const zeroEntry = {
+        from: prevUnscaledUpper,
+        upTo: unscaledUpper,
+        scaledFrom: prevUpper,
+        scaledUpTo: upper,
+        rateNum,
+        taxable: 0n,
+        charge: 0n
+      };
+      if (roundAt !== 'perTier') zeroEntry.unroundedNum = 0n;
+      breakdown.push(zeroEntry);
     } else {
-      unroundedNumerator += taxable * rateNum;
-      breakdown.push({ from: prevUpper, upTo: upper, taxable, unroundedNum: taxable * rateNum });
+      const sliceTop = upper === null ? amount : (amount < upper ? amount : upper);
+      const taxable = sliceTop - prevUpper;
+      if (roundAt === 'perTier') {
+        const charge = divRoundBigInt(taxable * rateNum, den, rounding);
+        totalMinor += charge;
+        breakdown.push({
+          from: prevUnscaledUpper,
+          upTo: unscaledUpper,
+          scaledFrom: prevUpper,
+          scaledUpTo: upper,
+          rateNum,
+          taxable,
+          charge
+        });
+      } else {
+        const unroundedNum = taxable * rateNum;
+        unroundedNumerator += unroundedNum;
+        breakdown.push({
+          from: prevUnscaledUpper,
+          upTo: unscaledUpper,
+          scaledFrom: prevUpper,
+          scaledUpTo: upper,
+          rateNum,
+          taxable,
+          unroundedNum,
+          charge: divRoundBigInt(unroundedNum, den, rounding)
+        });
+      }
     }
-    if (upper === null || amount <= upper) break;
+    if (upper === null) break;
     prevUpper = upper;
+    prevUnscaledUpper = unscaledUpper;
   }
 
   if (roundAt === 'total') {
     totalMinor = divRoundBigInt(unroundedNumerator, den, rounding);
   }
-  return { status: 'ok', value: totalMinor, breakdown };
+  return { status: 'ok', value: totalMinor, marginalRateNum, thresholdScale: scale, breakdown };
 }
 
 // P06: Clamp, Over-limit Check BEFORE Rounding, Minimum Charge, Step Rounding
@@ -1018,6 +1324,234 @@ function p10CashflowNpv(flowsMinor, discountRateBpsPerPeriod = 0n, rounding = 'H
     npv += divRoundBigInt(cf * SCALE, discountFactor, rounding);
   }
   return { status: 'ok', value: { npvMinor: npv, nominalSumMinor: nominalSum } };
+}
+
+// P10b: Exact Algebraic Rational-Boundary Periodic IRR & Compounded EAR Solver (`finance.irr@1.0.0`)
+// Solves P0 = sum_{t=1}^{K-1} A / (1 + r)^t + B / (1 + r)^K for unique x = 1 + r > 1 when TotalRepaid > P0 > 0,
+// using the exact integer polynomial g(p/q) = (P0*p - (P0 + A)*q)*p^K + ((A - B)*p + B*q)*q^K
+// (zero intermediate truncation even when x^(-K) < 10^-500) and exact rational boundary tests so every output
+// is proven identical at lower and upper bounds before returning `status: 'ok'`.
+function p10PeriodicIrr({
+  netProceedsMinor,
+  periods,
+  regularPaymentMinor,
+  finalPaymentMinor,
+  periodsPerYear = 12,
+  rounding = 'HALF_UP'
+}) {
+  const P0 = toBigIntStrict(netProceedsMinor);
+  const K = Number(toBigIntStrict(periods));
+  const A = toBigIntStrict(regularPaymentMinor);
+  const B = toBigIntStrict(finalPaymentMinor);
+  const M = BigInt(Number(periodsPerYear || 12));
+
+  if (P0 <= 0n || !Number.isInteger(K) || K < 1 || K > 1200 || A < 0n || B < 0n || M < 1n || M > 366n) {
+    return { status: 'invalid', value: null, reason: 'invalid-irr-parameters' };
+  }
+
+  const kBig = BigInt(K);
+  const totalRepaid = BigInt(K - 1) * A + B;
+  if (totalRepaid < P0) {
+    return { status: 'outOfRange', value: null, reason: 'total-repaid-below-net-proceeds' };
+  }
+
+  if (totalRepaid === P0) {
+    return {
+      status: 'ok',
+      value: {
+        periodicRateMicroPct: 0n,
+        nominalAprBps: 0n,
+        nominalAprMicroPct: 0n,
+        effectiveAnnualBps: 0n,
+        effectiveAnnualMicroPct: 0n
+      }
+    };
+  }
+
+  if (K === 1) {
+    const diff = B - P0;
+    const bPowM = B ** M;
+    const pPowM = P0 ** M;
+    return {
+      status: 'ok',
+      value: {
+        periodicRateMicroPct: divRoundBigInt(diff * 1000000n, P0, rounding),
+        nominalAprBps: divRoundBigInt(diff * M * 10000n, P0, rounding),
+        nominalAprMicroPct: divRoundBigInt(diff * M * 1000000n, P0, rounding),
+        effectiveAnnualBps: divRoundBigInt(bPowM * 10000n, pPowM, rounding) - 10000n,
+        effectiveAnnualMicroPct: divRoundBigInt(bPowM * 1000000n, pPowM, rounding) - 1000000n
+      }
+    };
+  }
+
+  const pPlusA = P0 + A;
+  const aMinusB = A - B;
+
+  // Exact integer sign of g(p / q) for p > q > 0:
+  // g(p/q) < 0 <=> x_root > p/q; g(p/q) === 0 <=> x_root === p/q; g(p/q) > 0 <=> x_root < p/q.
+  function signG(p, q, qPowK = null) {
+    const qk = qPowK !== null ? qPowK : (q ** kBig);
+    const val = (P0 * p - pPlusA * q) * (p ** kBig) + (aMinusB * p + B * q) * qk;
+    return val < 0n ? -1 : (val > 0n ? 1 : 0);
+  }
+
+  function gcdBig(a, b) {
+    let x = a < 0n ? -a : a;
+    let y = b < 0n ? -b : b;
+    while (y !== 0n) {
+      const t = x % y;
+      x = y;
+      y = t;
+    }
+    return x;
+  }
+
+  function exactIntMthRoot(n, expBig) {
+    if (n <= 1n) return n === 1n ? 1n : 0n;
+    const expNum = Number(expBig);
+    const bitLen = BigInt(n.toString(2).length);
+    let hi = 1n << ((bitLen + expBig - 1n) / expBig + 1n);
+    let lo = 1n;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1n;
+      const p = mid ** BigInt(expNum);
+      if (p === n) return mid;
+      if (p < n) lo = mid + 1n;
+      else hi = mid - 1n;
+    }
+    return null;
+  }
+
+  // Step 1: Bracket x_root in [intLo, intHi] with intHi = 2 * intLo (or [1, 2])
+  let intLo = 1n;
+  let intHi = 2n;
+  while (signG(intHi, 1n, 1n) <= 0) {
+    intLo = intHi;
+    intHi <<= 1n;
+  }
+
+  // Step 2: Refine dyadic bracket [pLo / 2^bits, pHi / 2^bits] with pHi - pLo === 1n at 80 fractional bits
+  let bits = 80n;
+  let Q = 1n << bits;
+  let qPowK = 1n << (bits * kBig);
+  let pLo = intLo << bits;
+  let pHi = intHi << bits;
+  while (pHi - pLo > 1n) {
+    const mid = (pLo + pHi) >> 1n;
+    if (signG(mid, Q, qPowK) <= 0) pLo = mid;
+    else pHi = mid;
+  }
+
+  // Exact rounding resolver for linear scale W * (x_root - 1)
+  function resolveLinearScaled(W) {
+    const cLo = divRoundBigInt((pLo - Q) * W, Q, rounding);
+    const cHi = divRoundBigInt((pHi - Q) * W, Q, rounding);
+    if (cLo === cHi) return cLo;
+
+    // Candidate boundary(s) between cLo and cHi — test exact rational p/q!
+    let ans = cLo;
+    for (let k = cLo + 1n; k <= cHi; k++) {
+      if (rounding === 'FLOOR' || rounding === 'TRUNC') {
+        if (signG(W + k, W) <= 0) ans = k;
+      } else if (rounding === 'CEIL') {
+        if (signG(W + k - 1n, W) < 0) ans = k;
+      } else if (rounding === 'HALF_EVEN') {
+        const s = signG(2n * W + 2n * k - 1n, 2n * W);
+        if (s < 0 || (s === 0 && (k & 1n) === 0n)) ans = k;
+      } else {
+        // HALF_UP: W*(x - 1) >= k - 1/2 <=> x >= (2W + 2k - 1) / (2W)
+        if (signG(2n * W + 2n * k - 1n, 2n * W) <= 0) ans = k;
+      }
+    }
+    return ans;
+  }
+
+  // Exact rounding resolver for compounded EAR: V * (x_root^M - 1)
+  function resolveCompoundedScaled(V) {
+    // Closed-form exact check when A === 0n (zero-coupon balloon P0 * x^K = B => x^(M*K) = (B/P0)^M)
+    if (A === 0n) {
+      const bPowM = B ** M;
+      const pPowM = P0 ** M;
+      const estLo = divRoundBigInt((pLo ** M) * V, Q ** M, rounding) - V;
+      const estHi = divRoundBigInt((pHi ** M) * V, Q ** M, rounding) - V;
+      if (estLo === estHi) return estLo;
+      let ans = estLo;
+      for (let k = estLo + 1n; k <= estHi; k++) {
+        // Check x^M >= (2V + 2k - 1)/(2V) <=> (B/P0)^M >= ((2V + 2k - 1)/(2V))^K
+        const lhs = bPowM * ((2n * V) ** kBig);
+        const rhs = pPowM * ((2n * V + 2n * k - 1n) ** kBig);
+        if (rounding === 'HALF_EVEN') {
+          if (lhs > rhs || (lhs === rhs && (k & 1n) === 0n)) ans = k;
+        } else if (rounding === 'FLOOR' || rounding === 'TRUNC') {
+          if (bPowM * (V ** kBig) >= pPowM * ((V + k) ** kBig)) ans = k;
+        } else if (rounding === 'CEIL') {
+          if (bPowM * (V ** kBig) > pPowM * ((V + k - 1n) ** kBig)) ans = k;
+        } else {
+          if (lhs >= rhs) ans = k;
+        }
+      }
+      return ans;
+    }
+
+    while (true) {
+      const qPowM = Q ** M;
+      const cLo = divRoundBigInt((pLo ** M) * V, qPowM, rounding) - V;
+      const cHi = divRoundBigInt((pHi ** M) * V, qPowM, rounding) - V;
+      if (cLo === cHi) return cLo;
+
+      // Before refining dyadic bits further, check if the boundary rational R = num / den is an exact M-th power
+      // (the ONLY case when A > 0 where x_root^M could equal R exactly!)
+      if (cHi - cLo === 1n) {
+        const k = cHi;
+        const rawNum = (rounding === 'FLOOR' || rounding === 'TRUNC')
+          ? (V + k)
+          : (rounding === 'CEIL' ? (V + k - 1n) : (2n * V + 2n * k - 1n));
+        const rawDen = (rounding === 'FLOOR' || rounding === 'TRUNC' || rounding === 'CEIL') ? V : (2n * V);
+        const g = gcdBig(rawNum, rawDen);
+        const rNum = exactIntMthRoot(rawNum / g, M);
+        const rDen = rNum !== null ? exactIntMthRoot(rawDen / g, M) : null;
+        if (rNum !== null && rDen !== null) {
+          const s = signG(rNum, rDen);
+          if (s === 0) {
+            if (rounding === 'CEIL') return cLo;
+            if (rounding === 'HALF_EVEN') return (k & 1n) === 0n ? k : cLo;
+            return k;
+          }
+          return s < 0 ? k : cLo;
+        }
+      }
+
+      // Refine dyadic bracket by 64 more bits (provably terminates since x_root^M cannot equal non-Mth-power boundary when A > 0)
+      const stepBits = 64n;
+      bits += stepBits;
+      Q = 1n << bits;
+      qPowK = 1n << (bits * kBig);
+      pLo <<= stepBits;
+      pHi <<= stepBits;
+      while (pHi - pLo > 1n) {
+        const mid = (pLo + pHi) >> 1n;
+        if (signG(mid, Q, qPowK) <= 0) pLo = mid;
+        else pHi = mid;
+      }
+    }
+  }
+
+  const periodicRateMicroPct = resolveLinearScaled(1000000n);
+  const nominalAprBps = resolveLinearScaled(M * 10000n);
+  const nominalAprMicroPct = resolveLinearScaled(M * 1000000n);
+  const effectiveAnnualBps = resolveCompoundedScaled(10000n);
+  const effectiveAnnualMicroPct = resolveCompoundedScaled(1000000n);
+
+  return {
+    status: 'ok',
+    value: {
+      periodicRateMicroPct,
+      nominalAprBps,
+      nominalAprMicroPct,
+      effectiveAnnualBps,
+      effectiveAnnualMicroPct
+    }
+  };
 }
 
 // P11: Monotone Discrete Inverse Solver (P1-02 Hardened!)
@@ -1418,6 +1952,400 @@ function p12ComparePlans(plans, { objective = 'minCost' } = {}) {
   };
 }
 
+// P09b: Multi-Debt Snowball vs Avalanche vs Minimum-Only Baseline Simulator (`finance.debtPayoff@1.0.0`)
+// Operates 100% in exact BigInt minor units with constant monthly budget rollover (Snowball & Avalanche)
+// versus non-rollover fixed-minimum baseline, enforcing principal conservation every month.
+function p09DebtPayoffCompare(inputs = {}) {
+  const maxMonths = Number(inputs.maxMonths ?? 600);
+  const rounding = inputs.rounding || 'HALF_UP';
+  if (!Number.isInteger(maxMonths) || maxMonths < 1 || maxMonths > 1200) {
+    return { status: 'invalid', value: null, reason: 'invalid-debt-max-months' };
+  }
+  const extraMonthlyMinor = toBigIntStrict(inputs.extraMonthlyMinor ?? 0n);
+  if (extraMonthlyMinor < 0n) {
+    return { status: 'outOfRange', value: null, reason: 'negative-extra-payment' };
+  }
+
+  const slots = [];
+  for (let i = 1; i <= 4; i++) {
+    const enabledRaw = inputs[`d${i}Enabled`];
+    const enabled = enabledRaw === true || enabledRaw === 'true';
+    const bal = toBigIntStrict(inputs[`d${i}BalanceMinor`] ?? 0n);
+    const apr = toBigIntStrict(inputs[`d${i}AprBps`] ?? 0n);
+    const minPay = toBigIntStrict(inputs[`d${i}MinPayMinor`] ?? 0n);
+    if (bal < 0n || apr < 0n || apr > 100000n || minPay < 0n) {
+      return { status: 'outOfRange', value: null, reason: `invalid-debt-slot-${i}` };
+    }
+    slots.push({ slot: i, enabled: enabled && bal > 0n, balanceMinor: bal, aprBps: apr, minPayMinor: minPay });
+  }
+
+  const activeSlots = slots.filter(s => s.enabled);
+  if (activeSlots.length === 0) {
+    return { status: 'outOfRange', value: null, reason: 'no-active-debts' };
+  }
+
+  const totalInitialBalanceMinor = activeSlots.reduce((acc, s) => acc + s.balanceMinor, 0n);
+  const scheduledMinSumMinor = activeSlots.reduce((acc, s) => acc + s.minPayMinor, 0n);
+  const monthlyBudgetMinor = scheduledMinSumMinor + extraMonthlyMinor;
+  const month1TotalInterestMinor = activeSlots.reduce(
+    (acc, s) => acc + (s.aprBps === 0n ? 0n : divRoundBigInt(s.balanceMinor * s.aprBps, 120000n, rounding)),
+    0n
+  );
+
+  function runStrategy(mode) {
+    const working = slots.map(s => ({
+      slot: s.slot,
+      active: s.enabled,
+      bal: s.enabled ? s.balanceMinor : 0n,
+      apr: s.aprBps,
+      minPay: s.minPayMinor,
+      paidOffMonth: 0
+    }));
+
+    const firstRanked = working
+      .filter(w => w.active)
+      .sort((a, b) => {
+        if (mode === 'avalanche') {
+          if (b.apr !== a.apr) return b.apr > a.apr ? 1 : -1;
+          if (a.bal !== b.bal) return a.bal < b.bal ? -1 : 1;
+          return a.slot - b.slot;
+        }
+        if (a.bal !== b.bal) return a.bal < b.bal ? -1 : 1;
+        if (b.apr !== a.apr) return b.apr > a.apr ? 1 : -1;
+        return a.slot - b.slot;
+      });
+    const firstTargetSlot = firstRanked[0]?.slot ?? 0;
+
+    let totalInterest = 0n;
+    let totalPaid = 0n;
+    let totalPrincipalPaid = 0n;
+    let months = 0;
+    const payoffOrder = [];
+
+    for (let m = 1; m <= maxMonths; m++) {
+      const prevTotalBal = working.reduce((acc, w) => acc + w.bal, 0n);
+      if (prevTotalBal === 0n) break;
+      months = m;
+
+      let remPool = mode === 'baseline' ? 0n : monthlyBudgetMinor;
+      let monthInterest = 0n;
+      let monthPaid = 0n;
+
+      for (const w of working) {
+        if (w.bal <= 0n) {
+          w.due = 0n;
+          continue;
+        }
+        const interest = w.apr === 0n ? 0n : divRoundBigInt(w.bal * w.apr, 120000n, rounding);
+        monthInterest += interest;
+        w.due = w.bal + interest;
+      }
+
+      // Step 1: Pay each active debt's scheduled minimum up to w.due
+      for (const w of working) {
+        if (w.due <= 0n) continue;
+        const basePay = w.due < w.minPay ? w.due : w.minPay;
+        w.due -= basePay;
+        monthPaid += basePay;
+        if (mode !== 'baseline') {
+          remPool -= basePay;
+        }
+      }
+
+      // Step 2: Cascade remaining budget pool across active debts in strategy priority order
+      if (mode !== 'baseline' && remPool > 0n) {
+        const candidates = working
+          .filter(w => w.due > 0n)
+          .sort((a, b) => {
+            if (mode === 'avalanche') {
+              if (b.apr !== a.apr) return b.apr > a.apr ? 1 : -1;
+              if (a.due !== b.due) return a.due < b.due ? -1 : 1;
+              return a.slot - b.slot;
+            }
+            if (a.due !== b.due) return a.due < b.due ? -1 : 1;
+            if (b.apr !== a.apr) return b.apr > a.apr ? 1 : -1;
+            return a.slot - b.slot;
+          });
+        for (const c of candidates) {
+          if (remPool <= 0n) break;
+          const extraPay = c.due < remPool ? c.due : remPool;
+          c.due -= extraPay;
+          monthPaid += extraPay;
+          remPool -= extraPay;
+        }
+      }
+
+      let nextTotalBal = 0n;
+      const newlyCleared = [];
+      for (const w of working) {
+        const wasPos = w.bal > 0n;
+        w.bal = w.due;
+        nextTotalBal += w.bal;
+        if (wasPos && w.bal === 0n) {
+          w.paidOffMonth = m;
+          newlyCleared.push(w);
+        }
+      }
+      newlyCleared.sort((a, b) => a.slot - b.slot);
+      for (const w of newlyCleared) payoffOrder.push(w.slot);
+
+      totalInterest += monthInterest;
+      totalPaid += monthPaid;
+      totalPrincipalPaid += (prevTotalBal - nextTotalBal);
+
+      if (nextTotalBal === 0n) {
+        break;
+      }
+      // Monotone non-amortization abort: if total balance failed to shrink, constant budget can never amortize it!
+      if (nextTotalBal >= prevTotalBal) {
+        return { payable: false };
+      }
+    }
+
+    const endingBal = working.reduce((acc, w) => acc + w.bal, 0n);
+    if (endingBal > 0n) {
+      return { payable: false };
+    }
+    if (totalPrincipalPaid !== totalInitialBalanceMinor || totalPaid !== totalInitialBalanceMinor + totalInterest) {
+      throw new Error('Debt payoff conservation invariant violated');
+    }
+
+    let orderDigits = 0n;
+    for (const s of payoffOrder) {
+      orderDigits = orderDigits * 10n + BigInt(s);
+    }
+    const paidMonths = working.filter(w => w.active).map(w => w.paidOffMonth);
+    const firstClearedMonth = paidMonths.length > 0 ? Math.min(...paidMonths) : 0;
+
+    return {
+      payable: true,
+      months,
+      totalInterest,
+      totalPaid,
+      firstTargetSlot,
+      firstClearedMonth,
+      orderDigits,
+      slotMonths: working.map(w => (w.active ? BigInt(w.paidOffMonth) : 0n))
+    };
+  }
+
+  const avalanche = runStrategy('avalanche');
+  const snowball = runStrategy('snowball');
+  if (!avalanche.payable || !snowball.payable) {
+    return { status: 'outOfRange', value: null, reason: 'unpayable-within-horizon' };
+  }
+  const baseline = runStrategy('baseline');
+
+  return {
+    status: 'ok',
+    value: {
+      activeDebtCount: BigInt(activeSlots.length),
+      totalInitialBalanceMinor,
+      scheduledMinSumMinor,
+      monthlyBudgetMinor,
+      month1TotalInterestMinor,
+      avalancheMonths: BigInt(avalanche.months),
+      avalancheInterestMinor: avalanche.totalInterest,
+      avalancheTotalPaidMinor: avalanche.totalPaid,
+      avalancheFirstSlot: BigInt(avalanche.firstTargetSlot),
+      avalancheFirstClearedMonths: BigInt(avalanche.firstClearedMonth),
+      avalancheOrderCode: avalanche.orderDigits,
+      avalancheD1Months: avalanche.slotMonths[0],
+      avalancheD2Months: avalanche.slotMonths[1],
+      avalancheD3Months: avalanche.slotMonths[2],
+      avalancheD4Months: avalanche.slotMonths[3],
+      snowballMonths: BigInt(snowball.months),
+      snowballInterestMinor: snowball.totalInterest,
+      snowballTotalPaidMinor: snowball.totalPaid,
+      snowballFirstSlot: BigInt(snowball.firstTargetSlot),
+      snowballFirstClearedMonths: BigInt(snowball.firstClearedMonth),
+      snowballOrderCode: snowball.orderDigits,
+      snowballD1Months: snowball.slotMonths[0],
+      snowballD2Months: snowball.slotMonths[1],
+      snowballD3Months: snowball.slotMonths[2],
+      snowballD4Months: snowball.slotMonths[3],
+      avalancheSavesVsSnowballMinor: snowball.totalInterest - avalanche.totalInterest,
+      avalancheMonthsDiffVsSnowball: BigInt(snowball.months - avalanche.months),
+      baselinePayable: baseline.payable,
+      baselineMonths: baseline.payable ? BigInt(baseline.months) : 0n,
+      baselineInterestMinor: baseline.payable ? baseline.totalInterest : 0n,
+      baselineTotalPaidMinor: baseline.payable ? baseline.totalPaid : 0n,
+      avalancheSavesVsBaselineMinor: baseline.payable ? (baseline.totalInterest - avalanche.totalInterest) : 0n,
+      avalancheMonthsSavedVsBaseline: baseline.payable ? BigInt(baseline.months - avalanche.months) : 0n,
+      snowballSavesVsBaselineMinor: baseline.payable ? (baseline.totalInterest - snowball.totalInterest) : 0n,
+      snowballMonthsSavedVsBaseline: baseline.payable ? BigInt(baseline.months - snowball.months) : 0n
+    }
+  };
+}
+
+// P10c: 31-Day Monthly Household Cashflow & Low-Water-Mark Ledger (`ledger.dailyCashflow@1.0.0`)
+// Clamps day-31 items to month-end on 28/29/30-day months, supports explicit same-day ordering
+// ('expensesFirst' conservative intraday check vs 'incomesFirst'), and computes exact Day-1 buffer requirements.
+function p10MonthlyCashflowCalendar(inputs = {}) {
+  const startingBalanceMinor = toBigIntStrict(inputs.startingBalanceMinor ?? 0n);
+  const safetyFloorMinor = toBigIntStrict(inputs.safetyFloorMinor ?? 0n);
+  const daysBig = toBigIntStrict(inputs.daysInMonth ?? 30n);
+  const N = Number(daysBig);
+  const sameDayOrder = String(inputs.sameDayOrder || 'expensesFirst');
+  const maxItems = Number(inputs.maxItems ?? 8);
+
+  if (!Number.isInteger(N) || N < 28 || N > 31 || safetyFloorMinor < 0n) {
+    return { status: 'outOfRange', value: null, reason: 'invalid-calendar-parameters' };
+  }
+  if (sameDayOrder !== 'expensesFirst' && sameDayOrder !== 'incomesFirst') {
+    return { status: 'invalid', value: null, reason: 'invalid-same-day-order' };
+  }
+
+  const incByDay = Array(32).fill(0n);
+  const expByDay = Array(32).fill(0n);
+  let activeItemCount = 0n;
+  let clampedMonthEndCount = 0n;
+  let totalIncomeMinor = 0n;
+  let totalExpenseMinor = 0n;
+
+  for (let i = 1; i <= maxItems; i++) {
+    const enRaw = inputs[`item${i}Enabled`];
+    if (enRaw === undefined) continue;
+    const enabled = enRaw === true || enRaw === 'true';
+    const kind = String(inputs[`item${i}Kind`] || 'expense');
+    const dayRaw = toBigIntStrict(inputs[`item${i}Day`] ?? 1n);
+    const amt = toBigIntStrict(inputs[`item${i}AmountMinor`] ?? 0n);
+    const dayNum = Number(dayRaw);
+    if (kind !== 'income' && kind !== 'expense') {
+      return { status: 'invalid', value: null, reason: `invalid-item-kind-${i}` };
+    }
+    if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 31 || amt < 0n) {
+      return { status: 'outOfRange', value: null, reason: `invalid-item-bounds-${i}` };
+    }
+    if (!enabled || amt === 0n) continue;
+
+    activeItemCount += 1n;
+    const effDay = dayNum > N ? N : dayNum;
+    if (dayNum > N) clampedMonthEndCount += 1n;
+
+    if (kind === 'income') {
+      incByDay[effDay] += amt;
+      totalIncomeMinor += amt;
+    } else {
+      expByDay[effDay] += amt;
+      totalExpenseMinor += amt;
+    }
+  }
+
+  let delta = 0n;
+  let minDelta = 0n;
+  let minDeltaDay = 1;
+  let maxDelta = 0n;
+  let maxDeltaDay = 1;
+  let firstOverdraftDay = startingBalanceMinor < 0n ? 1 : 0;
+  let firstBelowFloorDay = startingBalanceMinor < safetyFloorMinor ? 1 : 0;
+  let daysNegativeEodCount = 0n;
+  let daysBelowFloorEodCount = 0n;
+
+  const dayEod = {};
+  const dayLow = {};
+
+  function observeCheckpoint(curDelta, dayIndex) {
+    if (curDelta < minDelta) {
+      minDelta = curDelta;
+      minDeltaDay = dayIndex;
+    }
+    if (curDelta > maxDelta) {
+      maxDelta = curDelta;
+      maxDeltaDay = dayIndex;
+    }
+    const bal = startingBalanceMinor + curDelta;
+    if (bal < 0n && firstOverdraftDay === 0) {
+      firstOverdraftDay = dayIndex;
+    }
+    if (bal < safetyFloorMinor && firstBelowFloorDay === 0) {
+      firstBelowFloorDay = dayIndex;
+    }
+  }
+
+  for (let d = 1; d <= N; d++) {
+    const inc = incByDay[d];
+    const exp = expByDay[d];
+    let lowDeltaToday = delta;
+
+    if (sameDayOrder === 'expensesFirst') {
+      if (exp > 0n) {
+        delta -= exp;
+        if (delta < lowDeltaToday) lowDeltaToday = delta;
+        observeCheckpoint(delta, d);
+      }
+      if (inc > 0n) {
+        delta += inc;
+        observeCheckpoint(delta, d);
+      }
+    } else {
+      if (inc > 0n) {
+        delta += inc;
+        observeCheckpoint(delta, d);
+      }
+      if (exp > 0n) {
+        delta -= exp;
+        if (delta < lowDeltaToday) lowDeltaToday = delta;
+        observeCheckpoint(delta, d);
+      }
+    }
+
+    const eodBal = startingBalanceMinor + delta;
+    const lowBal = startingBalanceMinor + lowDeltaToday;
+    dayEod[`day${d}EodMinor`] = eodBal;
+    dayLow[`day${d}LowMinor`] = lowBal;
+    if (eodBal < 0n) daysNegativeEodCount += 1n;
+    if (eodBal < safetyFloorMinor) daysBelowFloorEodCount += 1n;
+  }
+
+  const endingBalanceMinor = startingBalanceMinor + delta;
+  if (delta !== totalIncomeMinor - totalExpenseMinor) {
+    throw new Error('Daily cashflow conservation invariant violated');
+  }
+
+  for (let d = N + 1; d <= 31; d++) {
+    dayEod[`day${d}EodMinor`] = endingBalanceMinor;
+    dayLow[`day${d}LowMinor`] = endingBalanceMinor;
+  }
+
+  const lowestBalanceMinor = startingBalanceMinor + minDelta;
+  const peakBalanceMinor = startingBalanceMinor + maxDelta;
+  const requiredStartingBalanceForZeroMinor = minDelta < 0n ? -minDelta : 0n;
+  const requiredStartingBalanceForFloorMinor = safetyFloorMinor - minDelta;
+  const rawShortfallToZero = -lowestBalanceMinor;
+  const maxOverdraftGapMinor = rawShortfallToZero > 0n ? rawShortfallToZero : 0n;
+  const rawBufferGap = safetyFloorMinor - lowestBalanceMinor;
+  const additionalBufferNeededMinor = rawBufferGap > 0n ? rawBufferGap : 0n;
+
+  return {
+    status: 'ok',
+    value: {
+      activeItemCount,
+      clampedMonthEndCount,
+      totalIncomeMinor,
+      totalExpenseMinor,
+      netMonthlyChangeMinor: delta,
+      endingBalanceMinor,
+      lowestBalanceMinor,
+      lowestBalanceDay: BigInt(minDeltaDay),
+      peakBalanceMinor,
+      peakBalanceDay: BigInt(maxDeltaDay),
+      hasOverdraft: lowestBalanceMinor < 0n,
+      firstOverdraftDay: BigInt(firstOverdraftDay),
+      belowSafetyFloor: lowestBalanceMinor < safetyFloorMinor,
+      firstBelowFloorDay: BigInt(firstBelowFloorDay),
+      daysNegativeEodCount,
+      daysBelowFloorEodCount,
+      maxOverdraftGapMinor,
+      requiredStartingBalanceForZeroMinor,
+      requiredStartingBalanceForFloorMinor,
+      additionalBufferNeededMinor,
+      ...dayEod,
+      ...dayLow
+    }
+  };
+}
+
   // --- [validate] ---
 // Programmatic JSON Schema + Semantic + Engineering Budget + DAG Topological Validator.
 // Enforces the anti-bloat & security rules: no eval, no unregistered modules, no cyclic nodes,
@@ -1577,6 +2505,9 @@ function validateDescriptor(descriptor, { registeredModules = new Map() } = {}) 
   // Format checks
   const fmt = descriptor.format;
   if (!/^[A-Z]{3}$/.test(fmt.currency || '')) errors.push('format.currency must be 3-letter uppercase code');
+  if (descriptor.mode === 'production' && fmt.currency === 'XTS') {
+    errors.push('format.currency cannot use test code "XTS" in production mode (use ISO 4217 currency or "XXX")');
+  }
   if (![0, 1, 2, 3].includes(fmt.moneyDigits)) errors.push('format.moneyDigits must be 0..3');
   if (!['.', ','].includes(fmt.decimal)) errors.push('format.decimal must be "." or ","');
   if (!ROUNDING_MODES.includes(fmt.rounding)) errors.push(`format.rounding must be one of ${ROUNDING_MODES.join(',')}`);
@@ -1698,6 +2629,7 @@ function validateDescriptor(descriptor, { registeredModules = new Map() } = {}) 
       requires: node.requires,
       bindings: node.bindings,
       terms: node.terms,
+      thresholdScale: node.thresholdScale,
       domainMin: node.domainMin,
       domainMax: node.domainMax,
       hardMin: node.hardMin,
@@ -1767,8 +2699,11 @@ function validateDescriptor(descriptor, { registeredModules = new Map() } = {}) 
       errors.push('Every output requires id and ref');
       continue;
     }
-    if (out.ref.startsWith('$n.') && !nodeMap.has(out.ref.slice(3))) {
-      errors.push(`Output ${out.id} references unknown node ${out.ref}`);
+    if (out.ref.startsWith('$n.')) {
+      const refNodeId = out.ref.slice(3).split('.')[0];
+      if (!nodeMap.has(refNodeId)) {
+        errors.push(`Output ${out.id} references unknown node ${out.ref}`);
+      }
     }
   }
 
@@ -1815,7 +2750,7 @@ function validateDescriptor(descriptor, { registeredModules = new Map() } = {}) 
   // --- [engine] ---
 // calculator-kit Deterministic DAG Runtime, L2/L3 Trusted Formula Registry,
 // Structured 10-State Retraction Machine, and Unified OutputSnapshot Builder.
-const ENGINE_VERSION = '1.0.0';
+const ENGINE_VERSION = '1.1.0';
 function createBuiltinFormulaRegistry() {
   const map = new Map();
   const register = mod => {
@@ -1837,6 +2772,33 @@ function createBuiltinFormulaRegistry() {
     level: 2,
     evaluate(inputs) {
       return p10CashflowNpv(inputs.flowsMinor, inputs.discountRateBpsPerPeriod, inputs.rounding);
+    }
+  });
+
+  register({
+    id: 'finance.irr',
+    version: '1.0.0',
+    level: 2,
+    evaluate(inputs) {
+      return p10PeriodicIrr(inputs);
+    }
+  });
+
+  register({
+    id: 'finance.debtPayoff',
+    version: '1.0.0',
+    level: 2,
+    evaluate(inputs) {
+      return p09DebtPayoffCompare(inputs);
+    }
+  });
+
+  register({
+    id: 'ledger.dailyCashflow',
+    version: '1.0.0',
+    level: 2,
+    evaluate(inputs) {
+      return p10MonthlyCashflowCalendar(inputs);
     }
   });
 
@@ -1935,8 +2897,15 @@ function resolveToken(token, env) {
   if (ns === 'n') {
     const slot = env.nodes.get(first);
     if (!slot) return { status: 'blocked', value: null };
-    if (second && slot.status === 'ok' && slot.value && typeof slot.value === 'object') {
-      return { status: 'ok', value: slot.value[second] };
+    if (second) {
+      if (slot.status !== 'ok') return slot;
+      if (slot.value && typeof slot.value === 'object' && Object.hasOwn(slot.value, second)) {
+        return { status: 'ok', value: slot.value[second] };
+      }
+      if (second !== 'status' && second !== 'value' && Object.hasOwn(slot, second)) {
+        return { status: 'ok', value: slot[second] };
+      }
+      return { status: 'blocked', value: null, reason: `missing-node-field:${token}` };
     }
     return slot;
   }
@@ -2066,12 +3035,18 @@ function evaluateNode(node, env, format, declaredModules, registeredModules) {
     case 'lookup.range':
       return p04LookupRange(vals[0], vals[1], node.field ?? 'value');
     case 'tier.progressive':
-    case 'tier.whole':
-      return p05Tiers(node.op === 'tier.whole' ? 'whole' : 'progressive', vals[0], vals[1], {
+    case 'tier.whole': {
+      const scaleRes = node.thresholdScale !== undefined
+        ? resolveToken(node.thresholdScale, env)
+        : { status: 'ok', value: 1n };
+      if (scaleRes.status !== 'ok') return attachSourceField(scaleRes);
+      return attachSourceField(p05Tiers(node.op === 'tier.whole' ? 'whole' : 'progressive', vals[0], vals[1], {
         rateDenominator: node.rateDenominator ?? 10000n,
+        thresholdScale: scaleRes.value,
         roundAt: node.roundAt || 'perTier',
         rounding
-      });
+      }));
+    }
     case 'round.clamp': {
       const hMin = node.hardMin !== undefined ? resolveToken(node.hardMin, env) : { status: 'ok', value: null };
       const hMax = node.hardMax !== undefined ? resolveToken(node.hardMax, env) : { status: 'ok', value: null };
@@ -2394,7 +3369,68 @@ function createCalculatorEngine(descriptor, {
 // calculator-kit Shared UI Controllers & Archive-Safe Persistence Layer (R&D 2 — Hardened post Codex Audit).
 // Every browser persistence & download call strictly complies with offline.mjs,
 // history.mjs (fixedHTML), R245 cross-tab safety, and stability-lint.mjs --strict.
-const UI_RUNTIME_VERSION = '1.0.1';
+const UI_RUNTIME_VERSION = '1.2.0';
+
+// R266 Shared RTL BiDi & Sign-After-Rounding Helpers
+function isolateLtr(text, isRtl = false) {
+  const s = String(text ?? '');
+  return isRtl ? `\u2066${s}\u2069` : s;
+}
+function formatMoneyBidi(minor, {
+  symbol = '',
+  digits = 2,
+  forceDecimals = false,
+  signed = false,
+  locale = 'en-US',
+  isRtl = false,
+  prefix = '',
+  suffix = ''
+} = {}) {
+  const d = Math.max(0, Math.min(3, Number(digits) || 0));
+  const scale = 10 ** d;
+  const m = typeof minor === 'bigint' ? Number(minor) : Math.round(Number(minor));
+  const absM = Math.abs(m);
+  const showDecimals = d > 0 && (forceDecimals || (absM % scale !== 0));
+  const fracDigits = showDecimals ? d : 0;
+  const roundedMag = showDecimals ? absM : Math.round(absM / scale);
+  const numVal = showDecimals ? roundedMag / scale : roundedMag;
+  const body = numVal.toLocaleString(locale, {
+    minimumFractionDigits: fracDigits,
+    maximumFractionDigits: fracDigits
+  });
+  let sign = '';
+  if (roundedMag > 0) {
+    if (m < 0) sign = '−';
+    else if (signed && m > 0) sign = '+';
+  }
+  const core = `${prefix}${sign}${symbol}${body}${suffix}`;
+  return isolateLtr(core, isRtl);
+}
+function retractDerivedOutputs(ids = [], {
+  placeholder = '—',
+  doc = typeof document !== 'undefined' ? document : null
+} = {}) {
+  if (!doc) return 0;
+  let count = 0;
+  const seen = new Set();
+  for (const id of ids) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const node = typeof doc.getElementById === 'function' ? doc.getElementById(id) : null;
+    if (node) {
+      node.textContent = placeholder;
+      count += 1;
+    }
+  }
+  if (typeof doc.querySelectorAll === 'function') {
+    for (const node of doc.querySelectorAll('[data-derived-output]')) {
+      if (node.id && seen.has(node.id)) continue;
+      node.textContent = placeholder;
+      count += 1;
+    }
+  }
+  return count;
+}
 
 function serializePlainOrThrow(obj) {
   if (obj === undefined || typeof obj === 'function' || typeof obj === 'symbol' || typeof obj === 'bigint') {
@@ -3719,19 +4755,1095 @@ function downloadCsvSnapshot(rowsOrSnapshot, filename = 'calculation.csv') {
   return { ok: true, csvText };
 }
 
-// 7. Print Gate Helper (blocks window.print() when OutputSnapshot is retracted/invalid)
-function triggerGuardedPrint(evalResult, onBeforePrint = null) {
+// 7. Print Gate Helper (blocks window.print() when OutputSnapshot is retracted/invalid, and restores <details> open states)
+function triggerGuardedPrint(evalResult, onBeforePrint = null, onAfterPrint = null) {
   if (!evalResult || !evalResult.actionsAllowed || !evalResult.snapshot) {
     return { ok: false, reason: 'snapshot-retracted' };
   }
   if (typeof onBeforePrint === 'function') {
     onBeforePrint(evalResult.snapshot);
   }
-  if (typeof window !== 'undefined' && typeof window.print === 'function') {
-    window.print();
-    return { ok: true };
+  try {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+      return { ok: true };
+    }
+    return { ok: false, reason: 'print-unavailable' };
+  } finally {
+    if (typeof onAfterPrint === 'function') {
+      onAfterPrint(evalResult.snapshot);
+    }
   }
-  return { ok: false, reason: 'print-unavailable' };
+}
+
+// 8. Declarative Strict v1 <-> v2 State Schema Validator & Migrator (P1-03 Root Fix: zero parseInt("1bad") or Boolean("false") corruption!)
+function isExactTenthsNumber(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return false;
+  const scaled = Math.round(n * 10);
+  return Math.abs(n - scaled / 10) < 1e-9;
+}
+
+function formatCanonicalTenths(n) {
+  const scaled = Math.round(Number(n) * 10);
+  if (scaled % 10 === 0) return String(scaled / 10);
+  const neg = scaled < 0 ? '-' : '';
+  const abs = Math.abs(scaled);
+  return `${neg}${Math.floor(abs / 10)}.${abs % 10}`;
+}
+function createStrictStateSchema(fieldSpecs, { normalizeState = null, crossCheck = null } = {}) {
+  const entries = Object.entries(fieldSpecs || {});
+  if (entries.length === 0) {
+    throw new Error('createStrictStateSchema requires at least one field specification');
+  }
+
+  function validateFieldRuntimeValue(spec, val) {
+    switch (spec.type) {
+      case 'int':
+        return typeof val === 'number' && Number.isSafeInteger(val) && val >= spec.min && val <= spec.max;
+      case 'optionalInt':
+        if (val === '') return true;
+        return typeof val === 'number' && Number.isSafeInteger(val) && val >= spec.min && val <= spec.max;
+      case 'tenths':
+        return isExactTenthsNumber(val) && val >= spec.min && val <= spec.max;
+      case 'enum':
+        return typeof val === 'string' && Array.isArray(spec.options) && spec.options.includes(val);
+      case 'boolean':
+        return typeof val === 'boolean';
+      default:
+        throw new Error(`Unsupported state field type: ${spec.type}`);
+    }
+  }
+
+  function parseV2FieldToRuntime(spec, raw) {
+    const asStr = spec.v2String !== false;
+    switch (spec.type) {
+      case 'int': {
+        if (asStr) {
+          if (typeof raw !== 'string' || !/^-?\d+$/.test(raw)) return { ok: false, value: null };
+          const n = Number(raw);
+          if (!Number.isSafeInteger(n) || n < spec.min || n > spec.max || String(n) !== raw) {
+            return { ok: false, value: null };
+          }
+          return { ok: true, value: n };
+        }
+        return validateFieldRuntimeValue(spec, raw) ? { ok: true, value: raw } : { ok: false, value: null };
+      }
+      case 'optionalInt': {
+        if (raw === '') return { ok: true, value: '' };
+        if (typeof raw !== 'string' || !/^-?\d+$/.test(raw)) return { ok: false, value: null };
+        const n = Number(raw);
+        if (!Number.isSafeInteger(n) || n < spec.min || n > spec.max || String(n) !== raw) {
+          return { ok: false, value: null };
+        }
+        return { ok: true, value: n };
+      }
+      case 'tenths': {
+        if (typeof raw !== 'string' || !/^-?\d+(?:\.\d)?$/.test(raw)) return { ok: false, value: null };
+        const n = Number(raw);
+        if (!isExactTenthsNumber(n) || n < spec.min || n > spec.max) return { ok: false, value: null };
+        return { ok: true, value: n };
+      }
+      case 'enum':
+      case 'boolean':
+        return validateFieldRuntimeValue(spec, raw) ? { ok: true, value: raw } : { ok: false, value: null };
+      default:
+        return { ok: false, value: null };
+    }
+  }
+
+  function runtimeFieldToV2(spec, val) {
+    const asStr = spec.v2String !== false;
+    switch (spec.type) {
+      case 'int':
+        return asStr ? String(val) : val;
+      case 'optionalInt':
+        return val === '' ? '' : String(val);
+      case 'tenths':
+        return formatCanonicalTenths(val);
+      case 'enum':
+      case 'boolean':
+        return val;
+      default:
+        return val;
+    }
+  }
+
+  const rawDefaultRuntime = Object.fromEntries(entries.map(([k, spec]) => [k, spec.default]));
+  const defaultRuntime = Object.freeze(
+    typeof normalizeState === 'function' ? normalizeState({ ...rawDefaultRuntime }) : rawDefaultRuntime
+  );
+
+  function runtimeToV2(st) {
+    const norm = typeof normalizeState === 'function' ? normalizeState({ ...rawDefaultRuntime, ...st }) : { ...rawDefaultRuntime, ...st };
+    const out = { schemaVersion: 2 };
+    for (const [k, spec] of entries) {
+      out[k] = runtimeFieldToV2(spec, norm[k]);
+    }
+    return out;
+  }
+
+  const defaultV2 = Object.freeze(runtimeToV2(defaultRuntime));
+
+  function isValidRuntime(rt) {
+    if (!rt || typeof rt !== 'object' || Array.isArray(rt)) return false;
+    for (const [k, spec] of entries) {
+      if (!Object.hasOwn(rt, k) || !validateFieldRuntimeValue(spec, rt[k])) return false;
+    }
+    const norm = typeof normalizeState === 'function' ? normalizeState({ ...rt }) : rt;
+    if (typeof crossCheck === 'function' && !crossCheck(norm)) return false;
+    return true;
+  }
+
+  function isValidV1(v1) {
+    if (!v1 || typeof v1 !== 'object' || Array.isArray(v1)) return false;
+    if (v1.schemaVersion !== undefined && v1.schemaVersion !== 1) return false;
+    const runtimeCandidate = {};
+    for (const [k, spec] of entries) {
+      if (!Object.hasOwn(v1, k) || v1[k] === undefined) {
+        if (spec.optionalInV1) {
+          runtimeCandidate[k] = spec.default;
+          continue;
+        }
+        return false;
+      }
+      if (!validateFieldRuntimeValue(spec, v1[k])) return false;
+      runtimeCandidate[k] = v1[k];
+    }
+    const norm = typeof normalizeState === 'function' ? normalizeState(runtimeCandidate) : runtimeCandidate;
+    for (const [k, spec] of entries) {
+      if (!validateFieldRuntimeValue(spec, norm[k])) return false;
+    }
+    if (typeof crossCheck === 'function' && !crossCheck(norm)) return false;
+    return true;
+  }
+
+  function isValidV2(v2) {
+    if (!v2 || typeof v2 !== 'object' || Array.isArray(v2) || v2.schemaVersion !== 2) return false;
+    const runtimeCandidate = {};
+    for (const [k, spec] of entries) {
+      if (!Object.hasOwn(v2, k)) return false;
+      const parsed = parseV2FieldToRuntime(spec, v2[k]);
+      if (!parsed.ok) return false;
+      runtimeCandidate[k] = parsed.value;
+    }
+    const norm = typeof normalizeState === 'function' ? normalizeState(runtimeCandidate) : runtimeCandidate;
+    for (const [k, spec] of entries) {
+      if (!validateFieldRuntimeValue(spec, norm[k])) return false;
+    }
+    if (typeof crossCheck === 'function' && !crossCheck(norm)) return false;
+    return true;
+  }
+
+  function v2ToRuntime(v2) {
+    if (!isValidV2(v2)) return clonePlain(defaultRuntime);
+    const out = {};
+    for (const [k, spec] of entries) {
+      out[k] = parseV2FieldToRuntime(spec, v2[k]).value;
+    }
+    return typeof normalizeState === 'function' ? normalizeState(out) : out;
+  }
+
+  function transformV1ToV2(v1) {
+    if (!isValidV1(v1)) return null;
+    const runtime = {};
+    for (const [k, spec] of entries) {
+      runtime[k] = Object.hasOwn(v1, k) && v1[k] !== undefined ? v1[k] : spec.default;
+    }
+    const clean = typeof normalizeState === 'function' ? normalizeState(runtime) : runtime;
+    if (!isValidRuntime(clean)) return null;
+    return runtimeToV2(clean);
+  }
+
+  function projectV2ToV1(v2) {
+    if (!isValidV2(v2)) return { lossless: false, v1State: null };
+    const rt = v2ToRuntime(v2);
+    return {
+      lossless: true,
+      v1State: {
+        schemaVersion: 1,
+        ...rt
+      }
+    };
+  }
+
+  return Object.freeze({
+    defaultRuntime,
+    defaultV2,
+    isValidRuntime,
+    isValidV1,
+    isValidV2,
+    validateV2: isValidV2,
+    v2ToRuntime,
+    runtimeToV2,
+    transformV1ToV2,
+    projectV2ToV1
+  });
+}
+
+// 9. Declarative Calculator UI Auto-Workbench (eliminates 500+ lines of per-app DOM/storage/history/action boilerplate!)
+const RTL_LANG_PREFIXES = new Set(['ar', 'he', 'fa', 'ur']);
+function mountCalculatorWorkbench(config) {
+  if (typeof document === 'undefined') return null;
+  const {
+    appId,
+    release = '',
+    messages,
+    matchLanguage,
+    detectLanguage,
+    stateSchema,
+    normalizeState = s => s,
+    parseHashState = null,
+    isLawReviewDue = null,
+    onUpdateLawNotice = null,
+    inputs = [],
+    segmented = [],
+    counters = [],
+    toggles = [],
+    presets = [],
+    derivedOutputIds = [],
+    retractPlaceholder = '—',
+    renderView,
+    buildSharePayload = null,
+    buildCsvRows = null,
+    csvFilename = evalRes => `${appId}-${evalRes?.snapshot?.evaluationDate || 'export'}.csv`,
+    ids = {}
+  } = config;
+
+  const el = id => (id ? document.getElementById(id) : null);
+  const dom = {
+    version: el(ids.version ?? 'version'),
+    appTitle: el(ids.appTitle ?? 'appTitle'),
+    language: el(ids.language ?? 'language'),
+    help: el(ids.help ?? 'help'),
+    close: el(ids.close ?? 'close'),
+    dialog: document.querySelector('dialog'),
+    undoStepBtn: el(ids.undoStepBtn ?? 'undoStepBtn'),
+    redoStepBtn: el(ids.redoStepBtn ?? 'redoStepBtn'),
+    storageBanner: el(ids.storageBanner ?? 'storageBanner'),
+    recoverStorageBtn: el(ids.recoverStorageBtn ?? 'recoverStorageBtn'),
+    lawBanner: el(ids.lawBanner ?? 'lawReview') || el('lawWarning') || el('expiry'),
+    errorBanner: el(ids.errorBanner ?? 'errorBanner'),
+    errorResetBtn: el(ids.errorResetBtn ?? 'errorReset'),
+    shareBtn: el(ids.shareBtn ?? 'shareBtn'),
+    shareIncludeScenarioBtn: el(ids.shareIncludeScenarioBtn ?? 'shareIncludeScenarioBtn'),
+    appLinkShareBtn: el(ids.appLinkShareBtn ?? 'share'),
+    copySummaryBtn: el(ids.copySummaryBtn ?? 'copySummary'),
+    exportCsvBtn: el(ids.exportCsvBtn ?? 'exportCsvBtn'),
+    printBtn: el(ids.printBtn ?? 'printBtn'),
+    resetBtn: el(ids.resetBtn ?? 'resetBtn'),
+    copyFallbackBox: el(ids.copyFallbackBox ?? 'copyFallbackBox'),
+    copyFallbackArea: el(ids.copyFallbackArea ?? 'copyFallbackArea'),
+    closeCopyFallbackBtn: el(ids.closeCopyFallbackBtn ?? 'closeCopyFallbackBtn'),
+    toast: el(ids.toast ?? 'toast'),
+    toastText: el(ids.toastText ?? 'toastText'),
+    toastUndoBtn: el(ids.toastUndoBtn ?? 'undoBtn'),
+    moreApps: el('moreApps'),
+    feedback: el('feedback')
+  };
+
+  const langKey = `${appId}.language`;
+  let choice = matchLanguage(new URLSearchParams(location.search).get('lang'));
+  try { choice ||= matchLanguage(localStorage.getItem(langKey)); } catch {}
+
+  function getLang() {
+    return choice || detectLanguage(navigator.languages, navigator.language);
+  }
+
+  if (dom.version) dom.version.textContent = release;
+  if (dom.language) {
+    dom.language.replaceChildren();
+    dom.language.add(new Option('', 'auto'));
+    for (const [code, text] of Object.entries(messages)) {
+      dom.language.add(new Option(text.name, code));
+    }
+  }
+
+  const storageCtrl = createRevisionSafeStorage({
+    appId,
+    defaultState: stateSchema.defaultV2,
+    validateV2: stateSchema.isValidV2,
+    transformV1ToV2: stateSchema.transformV1ToV2,
+    projectV2ToV1: stateSchema.projectV2ToV1
+  });
+
+  const initialLoad = storageCtrl.load();
+  const initialHash = typeof parseHashState === 'function' ? parseHashState() : null;
+  let state = normalizeState(initialHash || stateSchema.v2ToRuntime(initialLoad.state));
+  let drafts = {};
+  let includePrivateScenario = false;
+  let lastEval = null;
+  let resetUndoSnapshot = null;
+  let storageBannerMode = initialLoad.needsRecovery ? initialLoad.status : null;
+  let inspectedOrphanLockRaw = null;
+  let toastTimer = 0;
+  let persistSeq = 0;
+
+  const historyStack = createHistoryStack({
+    limit: 50,
+    initial: { state: clonePlain(state), drafts: {} }
+  });
+
+  function showToast(message, { durationMs = 2200, onUndo = null } = {}) {
+    if (!dom.toast) return;
+    clearTimeout(toastTimer);
+    const t = messages[getLang()];
+    if (dom.toastText) {
+      dom.toastText.textContent = String(message ?? '');
+      if (dom.toastUndoBtn) {
+        if (typeof onUndo === 'function') {
+          dom.toastUndoBtn.hidden = false;
+          dom.toast.classList.add('has-action');
+          dom.toastUndoBtn.onclick = () => {
+            clearTimeout(toastTimer);
+            hideToast();
+            onUndo();
+          };
+        } else {
+          dom.toastUndoBtn.hidden = true;
+          dom.toast.classList.remove('has-action');
+        }
+      }
+    } else {
+      dom.toast.replaceChildren();
+      const span = document.createElement('span');
+      span.textContent = String(message ?? '');
+      dom.toast.append(span);
+      if (typeof onUndo === 'function') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = t.undoBtn || t.undo || 'Undo';
+        btn.onclick = () => {
+          clearTimeout(toastTimer);
+          hideToast();
+          onUndo();
+        };
+        dom.toast.append(btn);
+      }
+    }
+    if (typeof dom.toast.showPopover === 'function') {
+      try { if (dom.toast.matches(':popover-open')) dom.toast.hidePopover(); } catch {}
+      try { dom.toast.showPopover(); } catch {}
+    }
+    dom.toast.classList.add('show');
+    toastTimer = setTimeout(hideToast, durationMs);
+  }
+
+  function hideToast() {
+    if (!dom.toast) return;
+    dom.toast.classList.remove('show', 'has-action');
+    if (dom.toastUndoBtn) dom.toastUndoBtn.hidden = true;
+    if (typeof dom.toast.hidePopover === 'function') {
+      try { if (dom.toast.matches(':popover-open')) dom.toast.hidePopover(); } catch {}
+    }
+  }
+
+  function syncHistoryButtons() {
+    if (dom.undoStepBtn) dom.undoStepBtn.disabled = !historyStack.canUndo();
+    if (dom.redoStepBtn) dom.redoStepBtn.disabled = !historyStack.canRedo();
+  }
+
+  function syncStorageBannerUi() {
+    if (!dom.storageBanner) return;
+    const t = messages[getLang()];
+    if (!storageBannerMode) {
+      dom.storageBanner.hidden = true;
+      return;
+    }
+    dom.storageBanner.hidden = false;
+    const msgSpan = dom.storageBanner.querySelector('span') || dom.storageBanner;
+    const setMsg = txt => {
+      if (msgSpan) msgSpan.textContent = txt;
+    };
+    if (storageBannerMode === 'orphan-lock-confirm') {
+      setMsg(t.orphanLockConfirmMsg || t.storageConflictMsg || t.conflict);
+      if (dom.recoverStorageBtn) {
+        dom.recoverStorageBtn.hidden = false;
+        dom.recoverStorageBtn.textContent = t.orphanLockConfirmBtn || t.storageReloadBtn;
+      }
+      return;
+    }
+    const isExternalConflict =
+      storageBannerMode === 'external-tab-conflict' ||
+      storageBannerMode === 'external-tab-cleared' ||
+      storageBannerMode === 'concurrent-write-locked';
+    if (isExternalConflict) {
+      setMsg(t.storageConflictMsg || t.conflict);
+      if (dom.recoverStorageBtn) {
+        dom.recoverStorageBtn.hidden = false;
+        dom.recoverStorageBtn.textContent = t.storageReloadBtn || t.resetBtn || t.reset;
+      }
+    } else if (storageBannerMode === 'unsupported-future-schema-preserved') {
+      setMsg(t.storageRecoveryMsg || t.noSave);
+      if (dom.recoverStorageBtn) dom.recoverStorageBtn.hidden = true;
+    } else {
+      setMsg(t.storageRecoveryMsg || t.noSave);
+      if (dom.recoverStorageBtn) {
+        dom.recoverStorageBtn.hidden = false;
+        dom.recoverStorageBtn.textContent = t.storageRecoverBtn || t.resetBtn || t.reset;
+      }
+    }
+  }
+
+  function persistValidState(st) {
+    const seq = ++persistSeq;
+    return storageCtrl.saveAsync(stateSchema.runtimeToV2(st)).then(saveRes => {
+      if (seq !== persistSeq) return saveRes;
+      if (!saveRes.saved && saveRes.conflict) {
+        storageBannerMode = saveRes.reason;
+        syncStorageBannerUi();
+      } else if (saveRes.saved) {
+        if (
+          storageBannerMode === 'external-tab-conflict' ||
+          storageBannerMode === 'external-tab-cleared' ||
+          storageBannerMode === 'concurrent-write-locked'
+        ) {
+          storageBannerMode = null;
+          syncStorageBannerUi();
+        }
+        if (saveRes.mirrorSaved === false) {
+          const warnTxt = messages[getLang()].mirrorSyncWarn;
+          if (warnTxt) showToast(warnTxt, { durationMs: 3200 });
+        }
+      }
+      return saveRes;
+    });
+  }
+
+  function formatInputForDom(spec, val, lang, focused) {
+    if (focused && typeof spec.formatFocus === 'function') {
+      return spec.formatFocus(val, { state, lang });
+    }
+    if (!focused && typeof spec.formatDisplay === 'function') {
+      return spec.formatDisplay(val, { state, lang });
+    }
+    return val === undefined || val === null ? '' : String(val);
+  }
+
+  // Force-sync ALL bound <input>.value elements, even if one currently holds focus (P1-02 Root Fix!)
+  function forceSyncAllInputsDom() {
+    const lang = getLang();
+    for (const spec of inputs) {
+      const inputEl = el(spec.id);
+      if (!inputEl) continue;
+      if (Object.hasOwn(drafts, spec.field)) {
+        const raw = drafts[spec.field];
+        inputEl.value = raw === '__BAD_INPUT__' ? '' : raw;
+      } else {
+        const focused = document.activeElement === inputEl;
+        inputEl.value = formatInputForDom(spec, state[spec.field], lang, focused);
+      }
+    }
+  }
+
+  function applyExternalState(nextCleanState, { persist = false, pushToHistory = false, historyLabel = 'external', resetHistory = false } = {}) {
+    state = normalizeState(nextCleanState);
+    drafts = {};
+    resetUndoSnapshot = null;
+    clearCopyFallback(dom.copyFallbackBox, dom.copyFallbackArea);
+    forceSyncAllInputsDom();
+    if (resetHistory) {
+      historyStack.clear({ state: clonePlain(state), drafts: {} });
+    } else if (pushToHistory) {
+      historyStack.push({ state: clonePlain(state), drafts: {} }, historyLabel);
+    }
+    syncStorageBannerUi();
+    render({ shouldPersist: Boolean(persist) });
+  }
+
+  if (dom.recoverStorageBtn) {
+    dom.recoverStorageBtn.onclick = async () => {
+      if (storageBannerMode === 'concurrent-write-locked') {
+        if (storageCtrl.hasWebLocks()) {
+          const unlocked = await storageCtrl.unlockOrphanLockAsync();
+          storageBannerMode = unlocked.needsRecovery ? unlocked.status : null;
+          applyExternalState(stateSchema.v2ToRuntime(unlocked.state), { resetHistory: true });
+        } else {
+          const reloaded = storageCtrl.reloadFromExternal();
+          const nextSt = stateSchema.v2ToRuntime(reloaded.state);
+          const remainingLock = storageCtrl.inspectLockRaw();
+          if (remainingLock !== null) {
+            inspectedOrphanLockRaw = remainingLock;
+            storageBannerMode = 'orphan-lock-confirm';
+          } else {
+            inspectedOrphanLockRaw = null;
+            storageBannerMode = reloaded.needsRecovery ? reloaded.status : null;
+          }
+          applyExternalState(nextSt, { resetHistory: true });
+        }
+        return;
+      }
+      if (storageBannerMode === 'orphan-lock-confirm') {
+        const unlocked = await storageCtrl.unlockOrphanLockAsync({
+          inspectedLockRaw: inspectedOrphanLockRaw,
+          confirmedOtherTabsClosed: true
+        });
+        inspectedOrphanLockRaw = null;
+        if (!unlocked.unlocked) {
+          storageBannerMode = 'concurrent-write-locked';
+          syncStorageBannerUi();
+          return;
+        }
+        storageBannerMode = unlocked.needsRecovery ? unlocked.status : null;
+        applyExternalState(stateSchema.v2ToRuntime(unlocked.state), { resetHistory: true });
+        return;
+      }
+      if (storageBannerMode === 'external-tab-conflict' || storageBannerMode === 'external-tab-cleared') {
+        const reloaded = storageCtrl.reloadFromExternal();
+        storageBannerMode = reloaded.needsRecovery ? reloaded.status : null;
+        applyExternalState(stateSchema.v2ToRuntime(reloaded.state), { resetHistory: true });
+        return;
+      }
+      const rec = await storageCtrl.recoverToDefaultsAsync({ allowOverwriteFutureSchema: false });
+      if (rec.reason === 'external-tab-recovered' && rec.externalState) {
+        storageBannerMode = null;
+        applyExternalState(stateSchema.v2ToRuntime(rec.externalState), { resetHistory: true });
+        return;
+      }
+      if (!rec.recovered) {
+        storageBannerMode = rec.reason;
+        syncStorageBannerUi();
+        return;
+      }
+      storageBannerMode = null;
+      applyExternalState(stateSchema.v2ToRuntime(rec.state), { resetHistory: true });
+      if (rec.mirrorSaved === false) {
+        const warnTxt = messages[getLang()].mirrorSyncWarn;
+        if (warnTxt) showToast(warnTxt, { durationMs: 3200 });
+      }
+    };
+  }
+
+  window.addEventListener('storage', event => {
+    const v2Key = `${appId}.state.v2`;
+    const v1Key = `${appId}.state.v1`;
+    if (event.key === v2Key || event.key === v1Key || event.key === null) {
+      storageBannerMode = event.newValue === null ? 'external-tab-cleared' : 'external-tab-conflict';
+      syncStorageBannerUi();
+    }
+  });
+
+  function hasAnyDraft() {
+    return Object.keys(drafts).length > 0;
+  }
+
+  // P1-01: Unified mutation entry point keeping invalid field drafts strictly separated from validated state!
+  function applyMutation({
+    patch = null,
+    fieldInput = null,
+    clearFieldDrafts = [],
+    mergeKey = null,
+    syncInputDom = true
+  } = {}) {
+    resetUndoSnapshot = null;
+    clearCopyFallback(dom.copyFallbackBox, dom.copyFallbackArea);
+    const lang = getLang();
+
+    if (patch) {
+      state = normalizeState({ ...state, ...patch });
+    }
+    for (const f of clearFieldDrafts) {
+      delete drafts[f];
+    }
+
+    if (fieldInput) {
+      const { spec, raw } = fieldInput;
+      const parsed = raw === '__BAD_INPUT__' ? { ok: false } : spec.parse(raw, { state, lang });
+      if (parsed && parsed.ok) {
+        delete drafts[spec.field];
+        state = normalizeState({ ...state, [spec.field]: parsed.value });
+      } else {
+        drafts = { ...drafts, [spec.field]: String(raw) };
+      }
+      if (syncInputDom) {
+        const inputEl = el(spec.id);
+        if (inputEl) {
+          if (Object.hasOwn(drafts, spec.field)) {
+            inputEl.value = raw === '__BAD_INPUT__' ? '' : String(raw);
+          } else {
+            inputEl.value = formatInputForDom(spec, state[spec.field], lang, document.activeElement === inputEl);
+          }
+        }
+      }
+    }
+
+    const draftActive = hasAnyDraft();
+    historyStack.push(
+      { state: clonePlain(state), drafts: clonePlain(drafts) },
+      draftActive ? 'draft-invalid' : 'edit',
+      { mergeKey }
+    );
+    render({ shouldPersist: !draftActive });
+  }
+
+  function syncDeclarativeControls(lang) {
+    for (const spec of inputs) {
+      const inputEl = el(spec.id);
+      if (inputEl && document.activeElement !== inputEl) {
+        if (Object.hasOwn(drafts, spec.field)) {
+          const d = drafts[spec.field];
+          inputEl.value = d === '__BAD_INPUT__' ? '' : d;
+        } else {
+          inputEl.value = formatInputForDom(spec, state[spec.field], lang, false);
+        }
+      }
+    }
+    for (const seg of segmented) {
+      for (const btn of document.querySelectorAll(seg.selector)) {
+        const rawVal = btn.dataset[seg.datasetKey];
+        const cmpVal = typeof seg.parseValue === 'function' ? seg.parseValue(rawVal) : rawVal;
+        const active = cmpVal === state[seg.field];
+        if (seg.ariaMode === 'radio') {
+          btn.classList.toggle('is-active', active);
+          btn.setAttribute('aria-checked', String(active));
+        } else {
+          btn.setAttribute('aria-pressed', String(active));
+          if (seg.activeClass) btn.classList.toggle(seg.activeClass, active);
+        }
+      }
+    }
+    for (const cnt of counters) {
+      const outEl = el(cnt.outId);
+      const val = state[cnt.field];
+      if (outEl) outEl.textContent = String(val);
+      const decEl = el(cnt.decId);
+      const incEl = el(cnt.incId);
+      const min = typeof cnt.min === 'function' ? cnt.min(state) : (cnt.min ?? 0);
+      const max = typeof cnt.max === 'function' ? cnt.max(state) : (cnt.max ?? 999);
+      if (decEl) decEl.disabled = val <= min;
+      if (incEl) incEl.disabled = val >= max;
+    }
+    for (const tog of toggles) {
+      const btn = el(tog.id);
+      if (!btn) continue;
+      const enabled = typeof tog.isEnabled === 'function' ? tog.isEnabled(state) : true;
+      btn.disabled = !enabled;
+      btn.setAttribute('aria-pressed', String(Boolean(enabled && state[tog.field])));
+    }
+    for (const pr of presets) {
+      const hasDraftOnField = Object.hasOwn(drafts, pr.field);
+      for (const btn of document.querySelectorAll(pr.selector)) {
+        const pVal = Number(btn.dataset[pr.datasetKey]);
+        const active = !hasDraftOnField && pVal === Number(state[pr.field]);
+        if (pr.ariaMode === 'pressed') btn.setAttribute('aria-pressed', String(active));
+        else btn.classList.toggle(pr.activeClass || 'is-active', active);
+      }
+    }
+    if (dom.shareIncludeScenarioBtn) {
+      dom.shareIncludeScenarioBtn.setAttribute('aria-pressed', String(includePrivateScenario));
+    }
+  }
+
+  function render({ shouldPersist = false } = {}) {
+    const lang = getLang();
+    const t = messages[lang];
+    syncDeclarativeControls(lang);
+
+    const viewOut = renderView({
+      state,
+      drafts,
+      hasDraftError: hasAnyDraft(),
+      includePrivateScenario,
+      lang,
+      t
+    });
+    lastEval = viewOut || null;
+    const retracted = !lastEval || !lastEval.actionsAllowed;
+
+    // P1-02 Root Fix: Persist ONLY after full cross-field + engine evaluation succeeds (actionsAllowed === true)!
+    if (
+      shouldPersist &&
+      !retracted &&
+      !hasAnyDraft() &&
+      (typeof stateSchema.isValidRuntime !== 'function' || stateSchema.isValidRuntime(state))
+    ) {
+      persistValidState(state);
+    }
+
+    for (const btn of [dom.shareBtn, dom.copySummaryBtn, dom.exportCsvBtn, dom.printBtn]) {
+      if (btn) btn.disabled = retracted;
+    }
+    if (retracted) {
+      clearCopyFallback(dom.copyFallbackBox, dom.copyFallbackArea);
+      if (!lastEval || lastEval.skipAutoRetract !== true) {
+        retractDerivedOutputs(derivedOutputIds, { placeholder: retractPlaceholder, doc: document });
+      }
+    }
+    syncHistoryButtons();
+  }
+
+  function updateLawNotice() {
+    if (typeof onUpdateLawNotice === 'function') {
+      onUpdateLawNotice({ lang: getLang(), t: messages[getLang()], dom });
+    } else if (dom.lawBanner && typeof isLawReviewDue === 'function') {
+      dom.lawBanner.hidden = !isLawReviewDue();
+    }
+  }
+  document.addEventListener('visibilitychange', updateLawNotice);
+  window.addEventListener('pageshow', updateLawNotice);
+
+  function translate() {
+    const code = getLang();
+    const t = messages[code];
+    const baseLang = code.split('-')[0].toLowerCase();
+    document.documentElement.lang = code;
+    document.documentElement.dir = RTL_LANG_PREFIXES.has(baseLang) ? 'rtl' : 'ltr';
+    document.title = t.appTitle || t.appName || document.title;
+    if (dom.appTitle && (t.appTitle || t.appName)) {
+      dom.appTitle.textContent = t.appTitle || t.appName;
+    }
+    updateLawNotice();
+    if (dom.language && dom.language.options.length > 0) {
+      dom.language.options[0].textContent = t.auto;
+      dom.language.value = choice || 'auto';
+    }
+    for (const [node, key] of [
+      [dom.language, 'language'],
+      [dom.help, 'help'],
+      [dom.close, 'close'],
+      [dom.undoStepBtn, 'undoAction'],
+      [dom.redoStepBtn, 'redoAction'],
+      [dom.exportCsvBtn, 'exportCsvAria'],
+      [dom.printBtn, 'printAria'],
+      [dom.moreApps, 'moreAppsAria']
+    ]) {
+      if (node && t[key]) node.setAttribute('aria-label', t[key]);
+    }
+    for (const node of document.querySelectorAll('[data-text]')) {
+      const key = node.dataset.text;
+      if (Object.hasOwn(t, key)) node.textContent = t[key];
+    }
+    if (dom.feedback) {
+      const params = new URLSearchParams({ app: appId, v: release, lang: code });
+      dom.feedback.setAttribute('href', 'https://peterkuo.github.io/webApps/feedback/?' + params.toString());
+    }
+    syncStorageBannerUi();
+    render();
+  }
+
+  if (dom.language) {
+    dom.language.onchange = () => {
+      choice = matchLanguage(dom.language.value);
+      try {
+        if (choice) localStorage.setItem(langKey, choice);
+        else localStorage.removeItem(langKey);
+      } catch {}
+      if (location.protocol !== 'file:') {
+        const url = new URL(location.href);
+        url.searchParams.delete('lang');
+        history.replaceState(null, '', url);
+      }
+      translate();
+    };
+  }
+  window.addEventListener('languagechange', () => { if (!choice) translate(); });
+  if (dom.help && dom.dialog) dom.help.onclick = () => dom.dialog.showModal();
+
+  // Wire declarative inputs & steppers
+  for (const spec of inputs) {
+    const inputEl = el(spec.id);
+    if (!inputEl) continue;
+    inputEl.addEventListener('focus', () => {
+      if (!Object.hasOwn(drafts, spec.field)) {
+        inputEl.value = formatInputForDom(spec, state[spec.field], getLang(), true);
+      }
+      if (spec.selectOnFocus) inputEl.select();
+    });
+    inputEl.addEventListener('input', () => {
+      const badDom = inputEl.validity && inputEl.validity.badInput;
+      const raw = badDom ? '__BAD_INPUT__' : inputEl.value;
+      applyMutation({
+        fieldInput: { spec, raw },
+        mergeKey: spec.mergeKey || `input-${spec.field}`,
+        syncInputDom: false
+      });
+    });
+    inputEl.addEventListener('blur', () => render());
+
+    const stepBy = sign => {
+      if (Object.hasOwn(drafts, spec.field)) return;
+      const cur = Number(state[spec.field]);
+      if (!Number.isFinite(cur)) return;
+      const delta = typeof spec.stepDelta === 'function' ? spec.stepDelta(state) : (spec.stepDelta ?? 1);
+      const min = typeof spec.stepMin === 'function' ? spec.stepMin(state) : (spec.stepMin ?? 0);
+      const max = typeof spec.stepMax === 'function' ? spec.stepMax(state) : (spec.stepMax ?? Number.MAX_SAFE_INTEGER);
+      const factor = spec.stepPrecision === 1 ? 10 : 1;
+      const next = Math.min(max, Math.max(min, Math.round((cur + sign * delta) * factor) / factor));
+      applyMutation({
+        patch: { [spec.field]: next },
+        clearFieldDrafts: [spec.field]
+      });
+    };
+    const downBtn = el(spec.stepDownId);
+    const upBtn = el(spec.stepUpId);
+    if (downBtn) downBtn.onclick = () => stepBy(-1);
+    if (upBtn) upBtn.onclick = () => stepBy(1);
+  }
+
+  for (const seg of segmented) {
+    for (const btn of document.querySelectorAll(seg.selector)) {
+      btn.onclick = () => {
+        const rawVal = btn.dataset[seg.datasetKey];
+        const nextVal = typeof seg.parseValue === 'function' ? seg.parseValue(rawVal) : rawVal;
+        const patch = typeof seg.onSelectPatch === 'function'
+          ? seg.onSelectPatch(nextVal, state)
+          : { [seg.field]: nextVal };
+        const clearFields = typeof seg.clearDraftsOnSelect === 'function'
+          ? seg.clearDraftsOnSelect(nextVal, state)
+          : (seg.clearDraftsOnSelect || []);
+        applyMutation({ patch, clearFieldDrafts: clearFields });
+      };
+    }
+  }
+
+  for (const cnt of counters) {
+    const stepCounter = delta => {
+      const min = typeof cnt.min === 'function' ? cnt.min(state) : (cnt.min ?? 0);
+      const max = typeof cnt.max === 'function' ? cnt.max(state) : (cnt.max ?? 999);
+      const cur = Number(state[cnt.field]) || 0;
+      const nextVal = Math.min(max, Math.max(min, cur + delta));
+      const patch = typeof cnt.onStepPatch === 'function'
+        ? cnt.onStepPatch(nextVal, state)
+        : { [cnt.field]: nextVal };
+      applyMutation({ patch });
+    };
+    const decEl = el(cnt.decId);
+    const incEl = el(cnt.incId);
+    if (decEl) decEl.onclick = () => stepCounter(-1);
+    if (incEl) incEl.onclick = () => stepCounter(1);
+  }
+
+  for (const tog of toggles) {
+    const btn = el(tog.id);
+    if (!btn) continue;
+    btn.onclick = () => {
+      if (btn.disabled) return;
+      const nextVal = !state[tog.field];
+      const patch = typeof tog.onTogglePatch === 'function'
+        ? tog.onTogglePatch(nextVal, state)
+        : { [tog.field]: nextVal };
+      applyMutation({ patch });
+    };
+  }
+
+  for (const pr of presets) {
+    for (const btn of document.querySelectorAll(pr.selector)) {
+      btn.onclick = () => {
+        const val = Number(btn.dataset[pr.datasetKey]);
+        applyMutation({
+          patch: { [pr.field]: val },
+          clearFieldDrafts: [pr.field]
+        });
+      };
+    }
+  }
+
+  function restoreHistoryEntry(entry) {
+    if (!entry) return;
+    resetUndoSnapshot = null;
+    clearCopyFallback(dom.copyFallbackBox, dom.copyFallbackArea);
+    state = normalizeState(entry.state);
+    drafts = clonePlain(entry.drafts || {});
+    forceSyncAllInputsDom();
+    render({ shouldPersist: !hasAnyDraft() });
+  }
+
+  if (dom.undoStepBtn) dom.undoStepBtn.onclick = () => restoreHistoryEntry(historyStack.undo());
+  if (dom.redoStepBtn) dom.redoStepBtn.onclick = () => restoreHistoryEntry(historyStack.redo());
+
+  function performReset() {
+    resetUndoSnapshot = { state: clonePlain(state), drafts: clonePlain(drafts) };
+    state = normalizeState(clonePlain(stateSchema.defaultRuntime));
+    drafts = {};
+    clearCopyFallback(dom.copyFallbackBox, dom.copyFallbackArea);
+    forceSyncAllInputsDom();
+    historyStack.push({ state: clonePlain(state), drafts: {} }, 'reset');
+    render({ shouldPersist: true });
+    const t = messages[getLang()];
+    showToast(t.resetDone, {
+      durationMs: 4400,
+      onUndo: () => {
+        if (!resetUndoSnapshot) return;
+        const snap = resetUndoSnapshot;
+        resetUndoSnapshot = null;
+        state = normalizeState(snap.state);
+        drafts = clonePlain(snap.drafts || {});
+        forceSyncAllInputsDom();
+        historyStack.push({ state: clonePlain(state), drafts: clonePlain(drafts) }, 'undo-reset');
+        render({ shouldPersist: !hasAnyDraft() });
+      }
+    });
+  }
+
+  if (dom.resetBtn) dom.resetBtn.onclick = performReset;
+  if (dom.errorResetBtn) {
+    dom.errorResetBtn.onclick = () => {
+      if (dom.errorBanner) dom.errorBanner.hidden = true;
+      performReset();
+    };
+  }
+
+  if (dom.shareIncludeScenarioBtn) {
+    dom.shareIncludeScenarioBtn.onclick = () => {
+      includePrivateScenario = !includePrivateScenario;
+      dom.shareIncludeScenarioBtn.setAttribute('aria-pressed', String(includePrivateScenario));
+      clearCopyFallback(dom.copyFallbackBox, dom.copyFallbackArea);
+    };
+  }
+
+  if (dom.appLinkShareBtn) {
+    dom.appLinkShareBtn.onclick = async () => {
+      const t = messages[getLang()];
+      const url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : '';
+      const title = document.title;
+      const summary = url ? `${title} — ${url}` : title;
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share(url ? { title, text: title, url } : { title, text: title });
+          return;
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      const res = await copyTextWithFallback(summary);
+      showToast(res.ok ? (url ? t.shareCopied : (t.titleCopied || t.shareCopied)) : t.shareFailed);
+    };
+  }
+
+  async function triggerPrimaryShareOrCopy(isShareAction) {
+    if (!lastEval || !lastEval.actionsAllowed || !lastEval.snapshot) return;
+    if (typeof buildSharePayload !== 'function') return;
+    const expectedRevision = lastEval.snapshot.revision;
+    const lang = getLang();
+    const t = messages[lang];
+    const payload = buildSharePayload({
+      evalResult: lastEval,
+      state,
+      lang,
+      t,
+      includePrivateScenario,
+      isShareAction
+    });
+
+    if (isShareAction && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: payload.title || document.title,
+          text: payload.text,
+          url: payload.url || undefined
+        });
+        if (t.shareSuccess) showToast(t.shareSuccess);
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+
+    const copyRes = await copyTextWithFallback(payload.copyText ?? payload.text, {
+      fallbackContainer: dom.copyFallbackBox,
+      fallbackTextarea: dom.copyFallbackArea,
+      isCurrentRevision: () => Boolean(lastEval?.snapshot && lastEval.snapshot.revision === expectedRevision)
+    });
+    if (copyRes.method === 'stale-revision-aborted') return;
+    showToast(copyRes.ok ? (payload.copiedMessage || t.copied || t.copiedSuccess) : t.copyFallback, { durationMs: 3000 });
+  }
+
+  if (dom.shareBtn) dom.shareBtn.onclick = () => triggerPrimaryShareOrCopy(true);
+  if (dom.copySummaryBtn) dom.copySummaryBtn.onclick = () => triggerPrimaryShareOrCopy(false);
+  if (dom.closeCopyFallbackBtn) {
+    dom.closeCopyFallbackBtn.onclick = () => clearCopyFallback(dom.copyFallbackBox, dom.copyFallbackArea);
+  }
+
+  if (dom.exportCsvBtn && typeof buildCsvRows === 'function') {
+    dom.exportCsvBtn.onclick = () => {
+      if (!lastEval || !lastEval.actionsAllowed || !lastEval.snapshot) return;
+      const lang = getLang();
+      const t = messages[lang];
+      const rows = buildCsvRows({ evalResult: lastEval, state, lang, t });
+      const fname = typeof csvFilename === 'function' ? csvFilename(lastEval) : String(csvFilename);
+      const out = downloadCsvSnapshot(rows, fname);
+      if (out.ok && t.csvExported) showToast(t.csvExported);
+    };
+  }
+
+  let printSavedDetails = null;
+  function expandMainDetailsForPrint() {
+    if (printSavedDetails) return;
+    const collapsibleDetails = [...document.querySelectorAll('main details')];
+    printSavedDetails = collapsibleDetails.map(d => ({ el: d, open: d.open }));
+    for (const d of collapsibleDetails) d.open = true;
+  }
+  function restoreMainDetailsAfterPrint() {
+    if (!printSavedDetails) return;
+    for (const item of printSavedDetails) {
+      item.el.open = item.open;
+    }
+    printSavedDetails = null;
+  }
+  window.addEventListener('beforeprint', expandMainDetailsForPrint);
+  window.addEventListener('afterprint', restoreMainDetailsAfterPrint);
+
+  if (dom.printBtn) {
+    dom.printBtn.onclick = () => {
+      if (!lastEval || !lastEval.actionsAllowed || !lastEval.snapshot) return;
+      triggerGuardedPrint(
+        lastEval,
+        expandMainDetailsForPrint,
+        restoreMainDetailsAfterPrint
+      );
+    };
+  }
+
+  document.addEventListener('keydown', event => {
+    const tag = document.activeElement?.tagName;
+    const inEditable = ['INPUT', 'SELECT', 'TEXTAREA'].includes(tag);
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !inEditable) {
+      if (event.key.toLowerCase() === 'z' && !event.shiftKey && historyStack.canUndo()) {
+        event.preventDefault();
+        restoreHistoryEntry(historyStack.undo());
+        return;
+      }
+      if ((event.key.toLowerCase() === 'y' || (event.key.toLowerCase() === 'z' && event.shiftKey)) && historyStack.canRedo()) {
+        event.preventDefault();
+        restoreHistoryEntry(historyStack.redo());
+        return;
+      }
+    }
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === '?' && !inEditable && dom.dialog && !dom.dialog.open) {
+      event.preventDefault();
+      dom.dialog.showModal();
+    }
+  });
+
+  if (typeof parseHashState === 'function') {
+    window.addEventListener('hashchange', () => {
+      const fromHash = parseHashState();
+      if (!fromHash) return;
+      applyExternalState(fromHash, { persist: false, pushToHistory: true, historyLabel: 'hash-load' });
+    });
+  }
+
+  window.addEventListener('error', () => {
+    if (dom.errorBanner) dom.errorBanner.hidden = false;
+  });
+  window.addEventListener('unhandledrejection', () => {
+    if (dom.errorBanner) dom.errorBanner.hidden = false;
+  });
+
+  globalThis.webAppCanReload = () => !hasAnyDraft();
+
+  translate();
+
+  return Object.freeze({
+    getState: () => clonePlain(state),
+    getDrafts: () => clonePlain(drafts),
+    getLang,
+    applyExternalState,
+    applyMutation,
+    render,
+    translate,
+    showToast
+  });
 }
 
   const CalculatorKit = Object.freeze({
@@ -3753,6 +5865,11 @@ function triggerGuardedPrint(evalResult, onBeforePrint = null) {
     nthWorkdayOfMonth,
     selectRuleSetByDate,
     checkLawReviewDue,
+    assertPlainObjectKeys,
+    parseStrictScenarioHash,
+    resolveEvaluationDateStrict,
+    formatMinorCurrencyBigInt,
+    roundMajorNumberToMinorBigInt,
     validateAgainstJsonSchema,
     validateDescriptor,
     parseFieldInput,
@@ -3766,11 +5883,17 @@ function triggerGuardedPrint(evalResult, onBeforePrint = null) {
     clearCopyFallback,
     copyTextWithFallback,
     downloadCsvSnapshot,
-    triggerGuardedPrint
+    triggerGuardedPrint,
+    isolateLtr,
+    formatMoneyBidi,
+    retractDerivedOutputs,
+    createStrictStateSchema,
+    mountCalculatorWorkbench
   });
 
-  root.CalculatorKit = CalculatorKit;
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = CalculatorKit;
+  } else {
+    root.CalculatorKit = CalculatorKit;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));

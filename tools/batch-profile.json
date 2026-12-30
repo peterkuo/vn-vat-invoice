@@ -1,12 +1,13 @@
 {
   "version": "1.0.0",
-  "sourceVersion": "calculator-kit-1.0.0",
+  "sourceVersion": "calculator-kit-1.1.0",
   "shared": [
     "calc-kit.js",
     "tools/calculator-kit/calc-kit.css",
     "tools/calculator-kit/runtime/json-schema-check.mjs",
     "tools/calculator-kit/runtime/numeric.mjs",
     "tools/calculator-kit/runtime/calendar.mjs",
+    "tools/calculator-kit/runtime/guardrails.mjs",
     "tools/calculator-kit/runtime/primitives.mjs",
     "tools/calculator-kit/runtime/validate.mjs",
     "tools/calculator-kit/runtime/engine.mjs",

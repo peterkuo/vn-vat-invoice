@@ -184,66 +184,145 @@ export function p04LookupRange(rows, rawValue, field = 'value') {
 // P05: Progressive (Marginal) & Whole (Cliff) Tiers
 export function p05Tiers(mode, rawAmount, tiers, {
   rateDenominator = 10000n,
+  thresholdScale = 1n,
   roundAt = 'perTier',
   rounding = 'HALF_UP'
 } = {}) {
   const amount = toBigIntStrict(rawAmount);
   if (amount < 0n) return { status: 'outOfRange', value: null, reason: 'negative-tier-base' };
   const den = toBigIntStrict(rateDenominator);
+  if (den <= 0n) return { status: 'invalid', value: null, reason: 'non-positive-rate-denominator' };
+  const scale = toBigIntStrict(thresholdScale);
+  if (scale <= 0n) return { status: 'invalid', value: null, reason: 'non-positive-threshold-scale' };
+  if (!Array.isArray(tiers) || tiers.length === 0) {
+    return { status: 'blocked', value: null, reason: 'empty-tiers' };
+  }
+
+  // P1-04: Validate complete tier table structure upfront for BOTH 'whole' and 'progressive' modes
+  // so malformed higher tiers ([100, 50] or [null, 50]) can NEVER hide behind small input amounts!
+  const normalizedTiers = [];
+  let checkPrevScaledUpper = 0n;
+  let hasPrevScaledUpper = false;
+  for (let i = 0; i < tiers.length; i++) {
+    const tier = tiers[i];
+    if (!tier || typeof tier !== 'object') {
+      return { status: 'blocked', value: null, reason: 'invalid-tier-entry' };
+    }
+    const isUnbounded = tier.upTo === null || tier.upTo === undefined;
+    if (isUnbounded && i < tiers.length - 1) {
+      return { status: 'blocked', value: null, reason: 'unbounded-tier-not-last' };
+    }
+    const unscaledUpper = isUnbounded ? null : toBigIntStrict(tier.upTo);
+    if (unscaledUpper !== null && unscaledUpper < 0n) {
+      return { status: 'blocked', value: null, reason: 'negative-tier-upper' };
+    }
+    const upper = unscaledUpper === null ? null : unscaledUpper * scale;
+    if (upper !== null && hasPrevScaledUpper && upper <= checkPrevScaledUpper) {
+      return { status: 'blocked', value: null, reason: 'unsorted-tiers' };
+    }
+    const rateNum = toBigIntStrict(tier.rateNum);
+    const fixedMinor = tier.fixedMinor !== undefined && tier.fixedMinor !== null
+      ? toBigIntStrict(tier.fixedMinor)
+      : 0n;
+    normalizedTiers.push({
+      unscaledUpper,
+      upper,
+      upperInclusive: tier.upperInclusive !== false,
+      rateNum,
+      fixedMinor
+    });
+    if (upper !== null) {
+      checkPrevScaledUpper = upper;
+      hasPrevScaledUpper = true;
+    }
+  }
 
   if (mode === 'whole') {
-    for (const tier of tiers) {
-      const upper = tier.upTo === null || tier.upTo === undefined ? null : toBigIntStrict(tier.upTo);
-      const inc = tier.upperInclusive !== false;
-      if (upper === null || (inc ? amount <= upper : amount < upper)) {
-        const rateNum = toBigIntStrict(tier.rateNum);
-        const fixed = tier.fixedMinor ? toBigIntStrict(tier.fixedMinor) : 0n;
-        const variable = divRoundBigInt(amount * rateNum, den, rounding);
+    for (const tier of normalizedTiers) {
+      if (tier.upper === null || (tier.upperInclusive ? amount <= tier.upper : amount < tier.upper)) {
+        const variable = divRoundBigInt(amount * tier.rateNum, den, rounding);
+        const charge = tier.fixedMinor + variable;
         return {
           status: 'ok',
-          value: fixed + variable,
-          breakdown: [{ tierUpTo: upper, taxable: amount, charge: fixed + variable }]
+          value: charge,
+          marginalRateNum: tier.rateNum,
+          thresholdScale: scale,
+          breakdown: [{
+            tierUpTo: tier.unscaledUpper,
+            scaledUpTo: tier.upper,
+            rateNum: tier.rateNum,
+            taxable: amount,
+            charge
+          }]
         };
       }
     }
     return { status: 'outOfRange', value: null, reason: 'above-all-whole-tiers' };
   }
 
+  let prevUnscaledUpper = 0n;
   let prevUpper = 0n;
   let totalMinor = 0n;
   let unroundedNumerator = 0n;
+  let marginalRateNum = 0n;
   const breakdown = [];
 
-  for (const tier of tiers) {
-    const upper = tier.upTo === null || tier.upTo === undefined ? null : toBigIntStrict(tier.upTo);
-    if (upper !== null && upper < prevUpper) {
-      return { status: 'blocked', value: null, reason: 'unsorted-tiers' };
+  for (const tier of normalizedTiers) {
+    const { unscaledUpper, upper, rateNum } = tier;
+    if (amount > prevUpper || (prevUpper === 0n && amount === 0n)) {
+      marginalRateNum = rateNum;
     }
     if (amount <= prevUpper) {
-      breakdown.push({ from: prevUpper, upTo: upper, taxable: 0n, charge: 0n });
-      if (upper !== null) prevUpper = upper;
-      continue;
-    }
-    const sliceTop = upper === null ? amount : (amount < upper ? amount : upper);
-    const taxable = sliceTop - prevUpper;
-    const rateNum = toBigIntStrict(tier.rateNum);
-
-    if (roundAt === 'perTier') {
-      const charge = divRoundBigInt(taxable * rateNum, den, rounding);
-      totalMinor += charge;
-      breakdown.push({ from: prevUpper, upTo: upper, taxable, charge });
+      const zeroEntry = {
+        from: prevUnscaledUpper,
+        upTo: unscaledUpper,
+        scaledFrom: prevUpper,
+        scaledUpTo: upper,
+        rateNum,
+        taxable: 0n,
+        charge: 0n
+      };
+      if (roundAt !== 'perTier') zeroEntry.unroundedNum = 0n;
+      breakdown.push(zeroEntry);
     } else {
-      unroundedNumerator += taxable * rateNum;
-      breakdown.push({ from: prevUpper, upTo: upper, taxable, unroundedNum: taxable * rateNum });
+      const sliceTop = upper === null ? amount : (amount < upper ? amount : upper);
+      const taxable = sliceTop - prevUpper;
+      if (roundAt === 'perTier') {
+        const charge = divRoundBigInt(taxable * rateNum, den, rounding);
+        totalMinor += charge;
+        breakdown.push({
+          from: prevUnscaledUpper,
+          upTo: unscaledUpper,
+          scaledFrom: prevUpper,
+          scaledUpTo: upper,
+          rateNum,
+          taxable,
+          charge
+        });
+      } else {
+        const unroundedNum = taxable * rateNum;
+        unroundedNumerator += unroundedNum;
+        breakdown.push({
+          from: prevUnscaledUpper,
+          upTo: unscaledUpper,
+          scaledFrom: prevUpper,
+          scaledUpTo: upper,
+          rateNum,
+          taxable,
+          unroundedNum,
+          charge: divRoundBigInt(unroundedNum, den, rounding)
+        });
+      }
     }
-    if (upper === null || amount <= upper) break;
+    if (upper === null) break;
     prevUpper = upper;
+    prevUnscaledUpper = unscaledUpper;
   }
 
   if (roundAt === 'total') {
     totalMinor = divRoundBigInt(unroundedNumerator, den, rounding);
   }
-  return { status: 'ok', value: totalMinor, breakdown };
+  return { status: 'ok', value: totalMinor, marginalRateNum, thresholdScale: scale, breakdown };
 }
 
 // P06: Clamp, Over-limit Check BEFORE Rounding, Minimum Charge, Step Rounding
@@ -472,6 +551,234 @@ export function p10CashflowNpv(flowsMinor, discountRateBpsPerPeriod = 0n, roundi
     npv += divRoundBigInt(cf * SCALE, discountFactor, rounding);
   }
   return { status: 'ok', value: { npvMinor: npv, nominalSumMinor: nominalSum } };
+}
+
+// P10b: Exact Algebraic Rational-Boundary Periodic IRR & Compounded EAR Solver (`finance.irr@1.0.0`)
+// Solves P0 = sum_{t=1}^{K-1} A / (1 + r)^t + B / (1 + r)^K for unique x = 1 + r > 1 when TotalRepaid > P0 > 0,
+// using the exact integer polynomial g(p/q) = (P0*p - (P0 + A)*q)*p^K + ((A - B)*p + B*q)*q^K
+// (zero intermediate truncation even when x^(-K) < 10^-500) and exact rational boundary tests so every output
+// is proven identical at lower and upper bounds before returning `status: 'ok'`.
+export function p10PeriodicIrr({
+  netProceedsMinor,
+  periods,
+  regularPaymentMinor,
+  finalPaymentMinor,
+  periodsPerYear = 12,
+  rounding = 'HALF_UP'
+}) {
+  const P0 = toBigIntStrict(netProceedsMinor);
+  const K = Number(toBigIntStrict(periods));
+  const A = toBigIntStrict(regularPaymentMinor);
+  const B = toBigIntStrict(finalPaymentMinor);
+  const M = BigInt(Number(periodsPerYear || 12));
+
+  if (P0 <= 0n || !Number.isInteger(K) || K < 1 || K > 1200 || A < 0n || B < 0n || M < 1n || M > 366n) {
+    return { status: 'invalid', value: null, reason: 'invalid-irr-parameters' };
+  }
+
+  const kBig = BigInt(K);
+  const totalRepaid = BigInt(K - 1) * A + B;
+  if (totalRepaid < P0) {
+    return { status: 'outOfRange', value: null, reason: 'total-repaid-below-net-proceeds' };
+  }
+
+  if (totalRepaid === P0) {
+    return {
+      status: 'ok',
+      value: {
+        periodicRateMicroPct: 0n,
+        nominalAprBps: 0n,
+        nominalAprMicroPct: 0n,
+        effectiveAnnualBps: 0n,
+        effectiveAnnualMicroPct: 0n
+      }
+    };
+  }
+
+  if (K === 1) {
+    const diff = B - P0;
+    const bPowM = B ** M;
+    const pPowM = P0 ** M;
+    return {
+      status: 'ok',
+      value: {
+        periodicRateMicroPct: divRoundBigInt(diff * 1000000n, P0, rounding),
+        nominalAprBps: divRoundBigInt(diff * M * 10000n, P0, rounding),
+        nominalAprMicroPct: divRoundBigInt(diff * M * 1000000n, P0, rounding),
+        effectiveAnnualBps: divRoundBigInt(bPowM * 10000n, pPowM, rounding) - 10000n,
+        effectiveAnnualMicroPct: divRoundBigInt(bPowM * 1000000n, pPowM, rounding) - 1000000n
+      }
+    };
+  }
+
+  const pPlusA = P0 + A;
+  const aMinusB = A - B;
+
+  // Exact integer sign of g(p / q) for p > q > 0:
+  // g(p/q) < 0 <=> x_root > p/q; g(p/q) === 0 <=> x_root === p/q; g(p/q) > 0 <=> x_root < p/q.
+  function signG(p, q, qPowK = null) {
+    const qk = qPowK !== null ? qPowK : (q ** kBig);
+    const val = (P0 * p - pPlusA * q) * (p ** kBig) + (aMinusB * p + B * q) * qk;
+    return val < 0n ? -1 : (val > 0n ? 1 : 0);
+  }
+
+  function gcdBig(a, b) {
+    let x = a < 0n ? -a : a;
+    let y = b < 0n ? -b : b;
+    while (y !== 0n) {
+      const t = x % y;
+      x = y;
+      y = t;
+    }
+    return x;
+  }
+
+  function exactIntMthRoot(n, expBig) {
+    if (n <= 1n) return n === 1n ? 1n : 0n;
+    const expNum = Number(expBig);
+    const bitLen = BigInt(n.toString(2).length);
+    let hi = 1n << ((bitLen + expBig - 1n) / expBig + 1n);
+    let lo = 1n;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1n;
+      const p = mid ** BigInt(expNum);
+      if (p === n) return mid;
+      if (p < n) lo = mid + 1n;
+      else hi = mid - 1n;
+    }
+    return null;
+  }
+
+  // Step 1: Bracket x_root in [intLo, intHi] with intHi = 2 * intLo (or [1, 2])
+  let intLo = 1n;
+  let intHi = 2n;
+  while (signG(intHi, 1n, 1n) <= 0) {
+    intLo = intHi;
+    intHi <<= 1n;
+  }
+
+  // Step 2: Refine dyadic bracket [pLo / 2^bits, pHi / 2^bits] with pHi - pLo === 1n at 80 fractional bits
+  let bits = 80n;
+  let Q = 1n << bits;
+  let qPowK = 1n << (bits * kBig);
+  let pLo = intLo << bits;
+  let pHi = intHi << bits;
+  while (pHi - pLo > 1n) {
+    const mid = (pLo + pHi) >> 1n;
+    if (signG(mid, Q, qPowK) <= 0) pLo = mid;
+    else pHi = mid;
+  }
+
+  // Exact rounding resolver for linear scale W * (x_root - 1)
+  function resolveLinearScaled(W) {
+    const cLo = divRoundBigInt((pLo - Q) * W, Q, rounding);
+    const cHi = divRoundBigInt((pHi - Q) * W, Q, rounding);
+    if (cLo === cHi) return cLo;
+
+    // Candidate boundary(s) between cLo and cHi — test exact rational p/q!
+    let ans = cLo;
+    for (let k = cLo + 1n; k <= cHi; k++) {
+      if (rounding === 'FLOOR' || rounding === 'TRUNC') {
+        if (signG(W + k, W) <= 0) ans = k;
+      } else if (rounding === 'CEIL') {
+        if (signG(W + k - 1n, W) < 0) ans = k;
+      } else if (rounding === 'HALF_EVEN') {
+        const s = signG(2n * W + 2n * k - 1n, 2n * W);
+        if (s < 0 || (s === 0 && (k & 1n) === 0n)) ans = k;
+      } else {
+        // HALF_UP: W*(x - 1) >= k - 1/2 <=> x >= (2W + 2k - 1) / (2W)
+        if (signG(2n * W + 2n * k - 1n, 2n * W) <= 0) ans = k;
+      }
+    }
+    return ans;
+  }
+
+  // Exact rounding resolver for compounded EAR: V * (x_root^M - 1)
+  function resolveCompoundedScaled(V) {
+    // Closed-form exact check when A === 0n (zero-coupon balloon P0 * x^K = B => x^(M*K) = (B/P0)^M)
+    if (A === 0n) {
+      const bPowM = B ** M;
+      const pPowM = P0 ** M;
+      const estLo = divRoundBigInt((pLo ** M) * V, Q ** M, rounding) - V;
+      const estHi = divRoundBigInt((pHi ** M) * V, Q ** M, rounding) - V;
+      if (estLo === estHi) return estLo;
+      let ans = estLo;
+      for (let k = estLo + 1n; k <= estHi; k++) {
+        // Check x^M >= (2V + 2k - 1)/(2V) <=> (B/P0)^M >= ((2V + 2k - 1)/(2V))^K
+        const lhs = bPowM * ((2n * V) ** kBig);
+        const rhs = pPowM * ((2n * V + 2n * k - 1n) ** kBig);
+        if (rounding === 'HALF_EVEN') {
+          if (lhs > rhs || (lhs === rhs && (k & 1n) === 0n)) ans = k;
+        } else if (rounding === 'FLOOR' || rounding === 'TRUNC') {
+          if (bPowM * (V ** kBig) >= pPowM * ((V + k) ** kBig)) ans = k;
+        } else if (rounding === 'CEIL') {
+          if (bPowM * (V ** kBig) > pPowM * ((V + k - 1n) ** kBig)) ans = k;
+        } else {
+          if (lhs >= rhs) ans = k;
+        }
+      }
+      return ans;
+    }
+
+    while (true) {
+      const qPowM = Q ** M;
+      const cLo = divRoundBigInt((pLo ** M) * V, qPowM, rounding) - V;
+      const cHi = divRoundBigInt((pHi ** M) * V, qPowM, rounding) - V;
+      if (cLo === cHi) return cLo;
+
+      // Before refining dyadic bits further, check if the boundary rational R = num / den is an exact M-th power
+      // (the ONLY case when A > 0 where x_root^M could equal R exactly!)
+      if (cHi - cLo === 1n) {
+        const k = cHi;
+        const rawNum = (rounding === 'FLOOR' || rounding === 'TRUNC')
+          ? (V + k)
+          : (rounding === 'CEIL' ? (V + k - 1n) : (2n * V + 2n * k - 1n));
+        const rawDen = (rounding === 'FLOOR' || rounding === 'TRUNC' || rounding === 'CEIL') ? V : (2n * V);
+        const g = gcdBig(rawNum, rawDen);
+        const rNum = exactIntMthRoot(rawNum / g, M);
+        const rDen = rNum !== null ? exactIntMthRoot(rawDen / g, M) : null;
+        if (rNum !== null && rDen !== null) {
+          const s = signG(rNum, rDen);
+          if (s === 0) {
+            if (rounding === 'CEIL') return cLo;
+            if (rounding === 'HALF_EVEN') return (k & 1n) === 0n ? k : cLo;
+            return k;
+          }
+          return s < 0 ? k : cLo;
+        }
+      }
+
+      // Refine dyadic bracket by 64 more bits (provably terminates since x_root^M cannot equal non-Mth-power boundary when A > 0)
+      const stepBits = 64n;
+      bits += stepBits;
+      Q = 1n << bits;
+      qPowK = 1n << (bits * kBig);
+      pLo <<= stepBits;
+      pHi <<= stepBits;
+      while (pHi - pLo > 1n) {
+        const mid = (pLo + pHi) >> 1n;
+        if (signG(mid, Q, qPowK) <= 0) pLo = mid;
+        else pHi = mid;
+      }
+    }
+  }
+
+  const periodicRateMicroPct = resolveLinearScaled(1000000n);
+  const nominalAprBps = resolveLinearScaled(M * 10000n);
+  const nominalAprMicroPct = resolveLinearScaled(M * 1000000n);
+  const effectiveAnnualBps = resolveCompoundedScaled(10000n);
+  const effectiveAnnualMicroPct = resolveCompoundedScaled(1000000n);
+
+  return {
+    status: 'ok',
+    value: {
+      periodicRateMicroPct,
+      nominalAprBps,
+      nominalAprMicroPct,
+      effectiveAnnualBps,
+      effectiveAnnualMicroPct
+    }
+  };
 }
 
 // P11: Monotone Discrete Inverse Solver (P1-02 Hardened!)
@@ -869,6 +1176,400 @@ export function p12ComparePlans(plans, { objective = 'minCost' } = {}) {
       isTie: winners.length > 1,
       differenceFromNext: difference,
       totals: evaluated.map(e => e.amount)
+    }
+  };
+}
+
+// P09b: Multi-Debt Snowball vs Avalanche vs Minimum-Only Baseline Simulator (`finance.debtPayoff@1.0.0`)
+// Operates 100% in exact BigInt minor units with constant monthly budget rollover (Snowball & Avalanche)
+// versus non-rollover fixed-minimum baseline, enforcing principal conservation every month.
+export function p09DebtPayoffCompare(inputs = {}) {
+  const maxMonths = Number(inputs.maxMonths ?? 600);
+  const rounding = inputs.rounding || 'HALF_UP';
+  if (!Number.isInteger(maxMonths) || maxMonths < 1 || maxMonths > 1200) {
+    return { status: 'invalid', value: null, reason: 'invalid-debt-max-months' };
+  }
+  const extraMonthlyMinor = toBigIntStrict(inputs.extraMonthlyMinor ?? 0n);
+  if (extraMonthlyMinor < 0n) {
+    return { status: 'outOfRange', value: null, reason: 'negative-extra-payment' };
+  }
+
+  const slots = [];
+  for (let i = 1; i <= 4; i++) {
+    const enabledRaw = inputs[`d${i}Enabled`];
+    const enabled = enabledRaw === true || enabledRaw === 'true';
+    const bal = toBigIntStrict(inputs[`d${i}BalanceMinor`] ?? 0n);
+    const apr = toBigIntStrict(inputs[`d${i}AprBps`] ?? 0n);
+    const minPay = toBigIntStrict(inputs[`d${i}MinPayMinor`] ?? 0n);
+    if (bal < 0n || apr < 0n || apr > 100000n || minPay < 0n) {
+      return { status: 'outOfRange', value: null, reason: `invalid-debt-slot-${i}` };
+    }
+    slots.push({ slot: i, enabled: enabled && bal > 0n, balanceMinor: bal, aprBps: apr, minPayMinor: minPay });
+  }
+
+  const activeSlots = slots.filter(s => s.enabled);
+  if (activeSlots.length === 0) {
+    return { status: 'outOfRange', value: null, reason: 'no-active-debts' };
+  }
+
+  const totalInitialBalanceMinor = activeSlots.reduce((acc, s) => acc + s.balanceMinor, 0n);
+  const scheduledMinSumMinor = activeSlots.reduce((acc, s) => acc + s.minPayMinor, 0n);
+  const monthlyBudgetMinor = scheduledMinSumMinor + extraMonthlyMinor;
+  const month1TotalInterestMinor = activeSlots.reduce(
+    (acc, s) => acc + (s.aprBps === 0n ? 0n : divRoundBigInt(s.balanceMinor * s.aprBps, 120000n, rounding)),
+    0n
+  );
+
+  function runStrategy(mode) {
+    const working = slots.map(s => ({
+      slot: s.slot,
+      active: s.enabled,
+      bal: s.enabled ? s.balanceMinor : 0n,
+      apr: s.aprBps,
+      minPay: s.minPayMinor,
+      paidOffMonth: 0
+    }));
+
+    const firstRanked = working
+      .filter(w => w.active)
+      .sort((a, b) => {
+        if (mode === 'avalanche') {
+          if (b.apr !== a.apr) return b.apr > a.apr ? 1 : -1;
+          if (a.bal !== b.bal) return a.bal < b.bal ? -1 : 1;
+          return a.slot - b.slot;
+        }
+        if (a.bal !== b.bal) return a.bal < b.bal ? -1 : 1;
+        if (b.apr !== a.apr) return b.apr > a.apr ? 1 : -1;
+        return a.slot - b.slot;
+      });
+    const firstTargetSlot = firstRanked[0]?.slot ?? 0;
+
+    let totalInterest = 0n;
+    let totalPaid = 0n;
+    let totalPrincipalPaid = 0n;
+    let months = 0;
+    const payoffOrder = [];
+
+    for (let m = 1; m <= maxMonths; m++) {
+      const prevTotalBal = working.reduce((acc, w) => acc + w.bal, 0n);
+      if (prevTotalBal === 0n) break;
+      months = m;
+
+      let remPool = mode === 'baseline' ? 0n : monthlyBudgetMinor;
+      let monthInterest = 0n;
+      let monthPaid = 0n;
+
+      for (const w of working) {
+        if (w.bal <= 0n) {
+          w.due = 0n;
+          continue;
+        }
+        const interest = w.apr === 0n ? 0n : divRoundBigInt(w.bal * w.apr, 120000n, rounding);
+        monthInterest += interest;
+        w.due = w.bal + interest;
+      }
+
+      // Step 1: Pay each active debt's scheduled minimum up to w.due
+      for (const w of working) {
+        if (w.due <= 0n) continue;
+        const basePay = w.due < w.minPay ? w.due : w.minPay;
+        w.due -= basePay;
+        monthPaid += basePay;
+        if (mode !== 'baseline') {
+          remPool -= basePay;
+        }
+      }
+
+      // Step 2: Cascade remaining budget pool across active debts in strategy priority order
+      if (mode !== 'baseline' && remPool > 0n) {
+        const candidates = working
+          .filter(w => w.due > 0n)
+          .sort((a, b) => {
+            if (mode === 'avalanche') {
+              if (b.apr !== a.apr) return b.apr > a.apr ? 1 : -1;
+              if (a.due !== b.due) return a.due < b.due ? -1 : 1;
+              return a.slot - b.slot;
+            }
+            if (a.due !== b.due) return a.due < b.due ? -1 : 1;
+            if (b.apr !== a.apr) return b.apr > a.apr ? 1 : -1;
+            return a.slot - b.slot;
+          });
+        for (const c of candidates) {
+          if (remPool <= 0n) break;
+          const extraPay = c.due < remPool ? c.due : remPool;
+          c.due -= extraPay;
+          monthPaid += extraPay;
+          remPool -= extraPay;
+        }
+      }
+
+      let nextTotalBal = 0n;
+      const newlyCleared = [];
+      for (const w of working) {
+        const wasPos = w.bal > 0n;
+        w.bal = w.due;
+        nextTotalBal += w.bal;
+        if (wasPos && w.bal === 0n) {
+          w.paidOffMonth = m;
+          newlyCleared.push(w);
+        }
+      }
+      newlyCleared.sort((a, b) => a.slot - b.slot);
+      for (const w of newlyCleared) payoffOrder.push(w.slot);
+
+      totalInterest += monthInterest;
+      totalPaid += monthPaid;
+      totalPrincipalPaid += (prevTotalBal - nextTotalBal);
+
+      if (nextTotalBal === 0n) {
+        break;
+      }
+      // Monotone non-amortization abort: if total balance failed to shrink, constant budget can never amortize it!
+      if (nextTotalBal >= prevTotalBal) {
+        return { payable: false };
+      }
+    }
+
+    const endingBal = working.reduce((acc, w) => acc + w.bal, 0n);
+    if (endingBal > 0n) {
+      return { payable: false };
+    }
+    if (totalPrincipalPaid !== totalInitialBalanceMinor || totalPaid !== totalInitialBalanceMinor + totalInterest) {
+      throw new Error('Debt payoff conservation invariant violated');
+    }
+
+    let orderDigits = 0n;
+    for (const s of payoffOrder) {
+      orderDigits = orderDigits * 10n + BigInt(s);
+    }
+    const paidMonths = working.filter(w => w.active).map(w => w.paidOffMonth);
+    const firstClearedMonth = paidMonths.length > 0 ? Math.min(...paidMonths) : 0;
+
+    return {
+      payable: true,
+      months,
+      totalInterest,
+      totalPaid,
+      firstTargetSlot,
+      firstClearedMonth,
+      orderDigits,
+      slotMonths: working.map(w => (w.active ? BigInt(w.paidOffMonth) : 0n))
+    };
+  }
+
+  const avalanche = runStrategy('avalanche');
+  const snowball = runStrategy('snowball');
+  if (!avalanche.payable || !snowball.payable) {
+    return { status: 'outOfRange', value: null, reason: 'unpayable-within-horizon' };
+  }
+  const baseline = runStrategy('baseline');
+
+  return {
+    status: 'ok',
+    value: {
+      activeDebtCount: BigInt(activeSlots.length),
+      totalInitialBalanceMinor,
+      scheduledMinSumMinor,
+      monthlyBudgetMinor,
+      month1TotalInterestMinor,
+      avalancheMonths: BigInt(avalanche.months),
+      avalancheInterestMinor: avalanche.totalInterest,
+      avalancheTotalPaidMinor: avalanche.totalPaid,
+      avalancheFirstSlot: BigInt(avalanche.firstTargetSlot),
+      avalancheFirstClearedMonths: BigInt(avalanche.firstClearedMonth),
+      avalancheOrderCode: avalanche.orderDigits,
+      avalancheD1Months: avalanche.slotMonths[0],
+      avalancheD2Months: avalanche.slotMonths[1],
+      avalancheD3Months: avalanche.slotMonths[2],
+      avalancheD4Months: avalanche.slotMonths[3],
+      snowballMonths: BigInt(snowball.months),
+      snowballInterestMinor: snowball.totalInterest,
+      snowballTotalPaidMinor: snowball.totalPaid,
+      snowballFirstSlot: BigInt(snowball.firstTargetSlot),
+      snowballFirstClearedMonths: BigInt(snowball.firstClearedMonth),
+      snowballOrderCode: snowball.orderDigits,
+      snowballD1Months: snowball.slotMonths[0],
+      snowballD2Months: snowball.slotMonths[1],
+      snowballD3Months: snowball.slotMonths[2],
+      snowballD4Months: snowball.slotMonths[3],
+      avalancheSavesVsSnowballMinor: snowball.totalInterest - avalanche.totalInterest,
+      avalancheMonthsDiffVsSnowball: BigInt(snowball.months - avalanche.months),
+      baselinePayable: baseline.payable,
+      baselineMonths: baseline.payable ? BigInt(baseline.months) : 0n,
+      baselineInterestMinor: baseline.payable ? baseline.totalInterest : 0n,
+      baselineTotalPaidMinor: baseline.payable ? baseline.totalPaid : 0n,
+      avalancheSavesVsBaselineMinor: baseline.payable ? (baseline.totalInterest - avalanche.totalInterest) : 0n,
+      avalancheMonthsSavedVsBaseline: baseline.payable ? BigInt(baseline.months - avalanche.months) : 0n,
+      snowballSavesVsBaselineMinor: baseline.payable ? (baseline.totalInterest - snowball.totalInterest) : 0n,
+      snowballMonthsSavedVsBaseline: baseline.payable ? BigInt(baseline.months - snowball.months) : 0n
+    }
+  };
+}
+
+// P10c: 31-Day Monthly Household Cashflow & Low-Water-Mark Ledger (`ledger.dailyCashflow@1.0.0`)
+// Clamps day-31 items to month-end on 28/29/30-day months, supports explicit same-day ordering
+// ('expensesFirst' conservative intraday check vs 'incomesFirst'), and computes exact Day-1 buffer requirements.
+export function p10MonthlyCashflowCalendar(inputs = {}) {
+  const startingBalanceMinor = toBigIntStrict(inputs.startingBalanceMinor ?? 0n);
+  const safetyFloorMinor = toBigIntStrict(inputs.safetyFloorMinor ?? 0n);
+  const daysBig = toBigIntStrict(inputs.daysInMonth ?? 30n);
+  const N = Number(daysBig);
+  const sameDayOrder = String(inputs.sameDayOrder || 'expensesFirst');
+  const maxItems = Number(inputs.maxItems ?? 8);
+
+  if (!Number.isInteger(N) || N < 28 || N > 31 || safetyFloorMinor < 0n) {
+    return { status: 'outOfRange', value: null, reason: 'invalid-calendar-parameters' };
+  }
+  if (sameDayOrder !== 'expensesFirst' && sameDayOrder !== 'incomesFirst') {
+    return { status: 'invalid', value: null, reason: 'invalid-same-day-order' };
+  }
+
+  const incByDay = Array(32).fill(0n);
+  const expByDay = Array(32).fill(0n);
+  let activeItemCount = 0n;
+  let clampedMonthEndCount = 0n;
+  let totalIncomeMinor = 0n;
+  let totalExpenseMinor = 0n;
+
+  for (let i = 1; i <= maxItems; i++) {
+    const enRaw = inputs[`item${i}Enabled`];
+    if (enRaw === undefined) continue;
+    const enabled = enRaw === true || enRaw === 'true';
+    const kind = String(inputs[`item${i}Kind`] || 'expense');
+    const dayRaw = toBigIntStrict(inputs[`item${i}Day`] ?? 1n);
+    const amt = toBigIntStrict(inputs[`item${i}AmountMinor`] ?? 0n);
+    const dayNum = Number(dayRaw);
+    if (kind !== 'income' && kind !== 'expense') {
+      return { status: 'invalid', value: null, reason: `invalid-item-kind-${i}` };
+    }
+    if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 31 || amt < 0n) {
+      return { status: 'outOfRange', value: null, reason: `invalid-item-bounds-${i}` };
+    }
+    if (!enabled || amt === 0n) continue;
+
+    activeItemCount += 1n;
+    const effDay = dayNum > N ? N : dayNum;
+    if (dayNum > N) clampedMonthEndCount += 1n;
+
+    if (kind === 'income') {
+      incByDay[effDay] += amt;
+      totalIncomeMinor += amt;
+    } else {
+      expByDay[effDay] += amt;
+      totalExpenseMinor += amt;
+    }
+  }
+
+  let delta = 0n;
+  let minDelta = 0n;
+  let minDeltaDay = 1;
+  let maxDelta = 0n;
+  let maxDeltaDay = 1;
+  let firstOverdraftDay = startingBalanceMinor < 0n ? 1 : 0;
+  let firstBelowFloorDay = startingBalanceMinor < safetyFloorMinor ? 1 : 0;
+  let daysNegativeEodCount = 0n;
+  let daysBelowFloorEodCount = 0n;
+
+  const dayEod = {};
+  const dayLow = {};
+
+  function observeCheckpoint(curDelta, dayIndex) {
+    if (curDelta < minDelta) {
+      minDelta = curDelta;
+      minDeltaDay = dayIndex;
+    }
+    if (curDelta > maxDelta) {
+      maxDelta = curDelta;
+      maxDeltaDay = dayIndex;
+    }
+    const bal = startingBalanceMinor + curDelta;
+    if (bal < 0n && firstOverdraftDay === 0) {
+      firstOverdraftDay = dayIndex;
+    }
+    if (bal < safetyFloorMinor && firstBelowFloorDay === 0) {
+      firstBelowFloorDay = dayIndex;
+    }
+  }
+
+  for (let d = 1; d <= N; d++) {
+    const inc = incByDay[d];
+    const exp = expByDay[d];
+    let lowDeltaToday = delta;
+
+    if (sameDayOrder === 'expensesFirst') {
+      if (exp > 0n) {
+        delta -= exp;
+        if (delta < lowDeltaToday) lowDeltaToday = delta;
+        observeCheckpoint(delta, d);
+      }
+      if (inc > 0n) {
+        delta += inc;
+        observeCheckpoint(delta, d);
+      }
+    } else {
+      if (inc > 0n) {
+        delta += inc;
+        observeCheckpoint(delta, d);
+      }
+      if (exp > 0n) {
+        delta -= exp;
+        if (delta < lowDeltaToday) lowDeltaToday = delta;
+        observeCheckpoint(delta, d);
+      }
+    }
+
+    const eodBal = startingBalanceMinor + delta;
+    const lowBal = startingBalanceMinor + lowDeltaToday;
+    dayEod[`day${d}EodMinor`] = eodBal;
+    dayLow[`day${d}LowMinor`] = lowBal;
+    if (eodBal < 0n) daysNegativeEodCount += 1n;
+    if (eodBal < safetyFloorMinor) daysBelowFloorEodCount += 1n;
+  }
+
+  const endingBalanceMinor = startingBalanceMinor + delta;
+  if (delta !== totalIncomeMinor - totalExpenseMinor) {
+    throw new Error('Daily cashflow conservation invariant violated');
+  }
+
+  for (let d = N + 1; d <= 31; d++) {
+    dayEod[`day${d}EodMinor`] = endingBalanceMinor;
+    dayLow[`day${d}LowMinor`] = endingBalanceMinor;
+  }
+
+  const lowestBalanceMinor = startingBalanceMinor + minDelta;
+  const peakBalanceMinor = startingBalanceMinor + maxDelta;
+  const requiredStartingBalanceForZeroMinor = minDelta < 0n ? -minDelta : 0n;
+  const requiredStartingBalanceForFloorMinor = safetyFloorMinor - minDelta;
+  const rawShortfallToZero = -lowestBalanceMinor;
+  const maxOverdraftGapMinor = rawShortfallToZero > 0n ? rawShortfallToZero : 0n;
+  const rawBufferGap = safetyFloorMinor - lowestBalanceMinor;
+  const additionalBufferNeededMinor = rawBufferGap > 0n ? rawBufferGap : 0n;
+
+  return {
+    status: 'ok',
+    value: {
+      activeItemCount,
+      clampedMonthEndCount,
+      totalIncomeMinor,
+      totalExpenseMinor,
+      netMonthlyChangeMinor: delta,
+      endingBalanceMinor,
+      lowestBalanceMinor,
+      lowestBalanceDay: BigInt(minDeltaDay),
+      peakBalanceMinor,
+      peakBalanceDay: BigInt(maxDeltaDay),
+      hasOverdraft: lowestBalanceMinor < 0n,
+      firstOverdraftDay: BigInt(firstOverdraftDay),
+      belowSafetyFloor: lowestBalanceMinor < safetyFloorMinor,
+      firstBelowFloorDay: BigInt(firstBelowFloorDay),
+      daysNegativeEodCount,
+      daysBelowFloorEodCount,
+      maxOverdraftGapMinor,
+      requiredStartingBalanceForZeroMinor,
+      requiredStartingBalanceForFloorMinor,
+      additionalBufferNeededMinor,
+      ...dayEod,
+      ...dayLow
     }
   };
 }

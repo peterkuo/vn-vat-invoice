@@ -630,8 +630,9 @@
     "offline": true
   }
 });
-  root.CalculatorDescriptor = descriptor;
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = descriptor;
+  } else {
+    root.CalculatorDescriptor = descriptor;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this));

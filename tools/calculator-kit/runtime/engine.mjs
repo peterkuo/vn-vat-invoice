@@ -23,14 +23,17 @@ import {
   p07Date,
   p08AllocateLargestRemainder,
   p09Amortize,
+  p09DebtPayoffCompare,
   p10CashflowNpv,
+  p10PeriodicIrr,
+  p10MonthlyCashflowCalendar,
   p11SolveMonotone,
   p11SolveLinearRounded,
   p12ComparePlans
 } from './primitives.mjs';
 import { validateDescriptor, BUDGET_LIMITS } from './validate.mjs';
 
-export const ENGINE_VERSION = '1.0.0';
+export const ENGINE_VERSION = '1.1.0';
 
 export function createBuiltinFormulaRegistry() {
   const map = new Map();
@@ -53,6 +56,33 @@ export function createBuiltinFormulaRegistry() {
     level: 2,
     evaluate(inputs) {
       return p10CashflowNpv(inputs.flowsMinor, inputs.discountRateBpsPerPeriod, inputs.rounding);
+    }
+  });
+
+  register({
+    id: 'finance.irr',
+    version: '1.0.0',
+    level: 2,
+    evaluate(inputs) {
+      return p10PeriodicIrr(inputs);
+    }
+  });
+
+  register({
+    id: 'finance.debtPayoff',
+    version: '1.0.0',
+    level: 2,
+    evaluate(inputs) {
+      return p09DebtPayoffCompare(inputs);
+    }
+  });
+
+  register({
+    id: 'ledger.dailyCashflow',
+    version: '1.0.0',
+    level: 2,
+    evaluate(inputs) {
+      return p10MonthlyCashflowCalendar(inputs);
     }
   });
 
@@ -152,8 +182,15 @@ function resolveToken(token, env) {
   if (ns === 'n') {
     const slot = env.nodes.get(first);
     if (!slot) return { status: 'blocked', value: null };
-    if (second && slot.status === 'ok' && slot.value && typeof slot.value === 'object') {
-      return { status: 'ok', value: slot.value[second] };
+    if (second) {
+      if (slot.status !== 'ok') return slot;
+      if (slot.value && typeof slot.value === 'object' && Object.hasOwn(slot.value, second)) {
+        return { status: 'ok', value: slot.value[second] };
+      }
+      if (second !== 'status' && second !== 'value' && Object.hasOwn(slot, second)) {
+        return { status: 'ok', value: slot[second] };
+      }
+      return { status: 'blocked', value: null, reason: `missing-node-field:${token}` };
     }
     return slot;
   }
@@ -283,12 +320,18 @@ function evaluateNode(node, env, format, declaredModules, registeredModules) {
     case 'lookup.range':
       return p04LookupRange(vals[0], vals[1], node.field ?? 'value');
     case 'tier.progressive':
-    case 'tier.whole':
-      return p05Tiers(node.op === 'tier.whole' ? 'whole' : 'progressive', vals[0], vals[1], {
+    case 'tier.whole': {
+      const scaleRes = node.thresholdScale !== undefined
+        ? resolveToken(node.thresholdScale, env)
+        : { status: 'ok', value: 1n };
+      if (scaleRes.status !== 'ok') return attachSourceField(scaleRes);
+      return attachSourceField(p05Tiers(node.op === 'tier.whole' ? 'whole' : 'progressive', vals[0], vals[1], {
         rateDenominator: node.rateDenominator ?? 10000n,
+        thresholdScale: scaleRes.value,
         roundAt: node.roundAt || 'perTier',
         rounding
-      });
+      }));
+    }
     case 'round.clamp': {
       const hMin = node.hardMin !== undefined ? resolveToken(node.hardMin, env) : { status: 'ok', value: null };
       const hMax = node.hardMax !== undefined ? resolveToken(node.hardMax, env) : { status: 'ok', value: null };

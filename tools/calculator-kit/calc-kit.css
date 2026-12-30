@@ -981,6 +981,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   }
 }
 
+/* R266 RTL Numeric Input Wrapper Guardrail: prevent RTL parent badge collision with <input dir="ltr"> */
+.ck-ltr-field,
+.cell-wrap:has(> input[dir="ltr"]) {
+  direction: ltr;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

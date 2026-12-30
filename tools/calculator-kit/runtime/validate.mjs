@@ -163,6 +163,9 @@ export function validateDescriptor(descriptor, { registeredModules = new Map() }
   // Format checks
   const fmt = descriptor.format;
   if (!/^[A-Z]{3}$/.test(fmt.currency || '')) errors.push('format.currency must be 3-letter uppercase code');
+  if (descriptor.mode === 'production' && fmt.currency === 'XTS') {
+    errors.push('format.currency cannot use test code "XTS" in production mode (use ISO 4217 currency or "XXX")');
+  }
   if (![0, 1, 2, 3].includes(fmt.moneyDigits)) errors.push('format.moneyDigits must be 0..3');
   if (!['.', ','].includes(fmt.decimal)) errors.push('format.decimal must be "." or ","');
   if (!ROUNDING_MODES.includes(fmt.rounding)) errors.push(`format.rounding must be one of ${ROUNDING_MODES.join(',')}`);
@@ -284,6 +287,7 @@ export function validateDescriptor(descriptor, { registeredModules = new Map() }
       requires: node.requires,
       bindings: node.bindings,
       terms: node.terms,
+      thresholdScale: node.thresholdScale,
       domainMin: node.domainMin,
       domainMax: node.domainMax,
       hardMin: node.hardMin,
@@ -353,8 +357,11 @@ export function validateDescriptor(descriptor, { registeredModules = new Map() }
       errors.push('Every output requires id and ref');
       continue;
     }
-    if (out.ref.startsWith('$n.') && !nodeMap.has(out.ref.slice(3))) {
-      errors.push(`Output ${out.id} references unknown node ${out.ref}`);
+    if (out.ref.startsWith('$n.')) {
+      const refNodeId = out.ref.slice(3).split('.')[0];
+      if (!nodeMap.has(refNodeId)) {
+        errors.push(`Output ${out.id} references unknown node ${out.ref}`);
+      }
     }
   }
 

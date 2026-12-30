@@ -36,6 +36,8 @@ if (probesSpec.amount) {
         digits: cfg.digits,
         decimal: cfg.decimal,
         group: cfg.group ?? (cfg.decimal === '.' ? ',' : '.'),
+        allowGrouping: cfg.allowGrouping ?? true,
+        allowSpaceGrouping: cfg.allowSpaceGrouping ?? false,
         signed: cfg.signed,
         min: cfg.min !== undefined ? BigInt(cfg.min) : null,
         max: cfg.max !== undefined ? BigInt(cfg.max) : null
