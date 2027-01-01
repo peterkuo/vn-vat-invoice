@@ -57,21 +57,27 @@ node C:\projects\webApp\webapp-kit\tools\stability-smoke.mjs vn-vat-invoice
 - 轉正式版（移除 `Beta`）前需補齊全 18 語系 UI（`locales.js`）與 5 角色黑盒假人驗貨（Persona QA）。
 - 待 GH 發布員排隊建倉、推送、啟用 Pages 並投遞 `directory-queue`。
 
-## 2027-01-01 · v003 Beta · MAINT-0101 跨年法規修繕（待 Codex 獨立複驗，禁止自行簽收／推送）
+## 2027-01-01 · v003 Beta · MAINT-0101 #644 退件補件與跨年法規修繕（`R0 Status: DRAFT`，待 Codex 獨立覆核，嚴禁自簽／推送）
 
-- **跨年高風險根因修正（Inbox #644 / T4 / P1）**：原 `descriptor.json` 僅定義 `vn-2025h2-2026`（`toExclusive: "2027-01-01"`），導致 `2027-01-01` 起回傳 `notApplicable` 並撤回結果卡。本次新增 `vn-2027` 規則集（`2027-01-01`–`2028-01-01`），並保留既有 `v003` 觸控目標修正（`calc-kit.css` 與 `style.css` `#undoBtn` 皆為 `min-height: 44px`）。
-- **一次官方來源核實與雙期模式（R274，`docs/LAW-SPEC.md` 標記 `R0-VERIFIED`）**：
-  - **VAT 發票**：`Resolution 204/2025/QH15` 與 `Decree 174/2025/ND-CP` 之 `8%` 臨時減稅已於 `2026-12-31` 到期且無 2027 展延，自 `2027-01-01` 回歸 `Law on VAT 48/2024/QH15` 標準 **`10%`**（民生必需 `5%`）；排除產業（電信、金融、銀行、證券、保險、不動產、金屬／採礦、特種消費稅品項、IT）全程適用 `10%`。UI 預設進入 `2027 (Current · 10%)`，並保留 `2025–2026 (Historical · 8%)` 歷史模式供對照與舊發票換算；點選 `8%` 自動切入歷史模式、切回 `2027` 自動回復 `10%` 並關閉已過期之 20% 減免。
-  - **個體戶（Hộ kinh doanh）與 VAT 規則嚴格分離**：依 `Circular 40/2021/TT-BTC` 維持 `1.5% / 4.5% / 7.0%`，`Decree 174/2025/ND-CP` 之 20% GTGT 減免自 `2027-01-01` 失效（引擎 `vn2027` 參數層亦強制 `vatReliefPermille === vatBasePermille`）。清楚區分 `Decree 141/2026/ND-CP` 年營收 `≤ 10 億 VND` 免稅門檻，以及 `Law 33/2026/QH16` 自 `2027-01-01` 生效之 `> 10 億–100 億 VND` PIT 計稅方式二選一與 `> 100 億 VND` 強制淨所得 PIT 邊界（`above2027PitChoiceCapMonthly`）。
-- **本機全套閘門驗證結果（僅本機 commit，未 push／未發布／未投遞）**：
-  - `check-law-spec.mjs --require-r0-verified`：PASS（`R0-VERIFIED`，6 官方來源 URL，5 組獨立手算抽查）
+- **#644 退件補件修正項目（2027-01-01，沿用原題 #644、未開新單）**：
+  - **更正排除清單與附錄誤寫**：明確區分 `Decree 174/2025/NĐ-CP` 排除清單**僅為附錄 I、II**，**附錄 III 為減稅申報表 `Mẫu số 01`**（非排除清單）。
+  - **移除 IT 整類排除錯誤**：有別於舊政令 `180/2024/NĐ-CP` 附錄 III，`174/2025/NĐ-CP` 並未將 IT 產品／服務整類排除；原適用 `10%` 且未落入附錄 I、II 之 IT 商品／服務，於 `2025-07-01` 至 `2026-12-31` 可適用 `8%`（並非所有 IT 皆 8%，亦非所有 IT 皆排除）。
+  - **補齊第 1 條第 1 款例外**：採礦產品排除清單不含**煤（`than`）**，特種消費稅品項排除清單不含**汽油（`xăng`）**。
+  - **補齊官方原文直鏈與法定課稅時點**：於 `docs/LAW-SPEC.md` 補入國會決議 `204/2025/QH15` 簽署 PDF、第 `174/2025/NĐ-CP` 號政令公報 PDF、第 `48/2024/QH15` 號增值稅法公報 PDF（第 8–9 條）、政府 `2027-01-01` 到期公告及同奈省稅務局舊制對照說明；明示適用稅率依越南法定課稅時點（`thời điểm xác định thuế GTGT`，第 8–9 條：貨物移轉所有權／使用權或開票、服務完成或開票，第 8 條第 2 款特殊項目另查），非單看試算日或付款日。
+  - **保留並重算 §4 反例與邊界**：未稅 `1,000,000 VND`（國內一般扣抵法交易、移轉與開票同日）：(1) 未落入附錄 I、II 之原 10% IT 商品：`2026-12-31` 稅 `80,000`／含稅 `1,080,000`，`2027-01-01` 稅 `100,000`／含稅 `1,100,000`（差額 `20,000`，前日若誤將 IT 整類排除將多算 `20,000`）；(2) 附錄 I 排除之電信服務（原 10%）：兩期皆 `1,100,000`；(3) 原 5% 民生項目：兩期皆 `1,050,000`（不改 10%）；併保留含稅反推零誤差與個體戶雙期／反推抽查。
+  - **誠實標記 `R0 Status: DRAFT`（禁止自簽）**：`docs/LAW-SPEC.md` 改為 `DRAFT`，明列編製者（Antigravity，`2027-01-01`）核稿範圍與結論，並將獨立覆核者欄位明記為 **`待 Codex 獨立覆核（未自簽）`**。
+  - **同步更正產品文案與套件描述**：同步修正 `locales.js`（`en`/`vi` 之 `rulesVatNote`）、`README.md`、`tools/calculator-kit/descriptor.json`、`calc-descriptor.js` 與 `docs/KNOWLEDGE.md`，並重建 `offline.html`。
+- **跨年高風險根因修正（Inbox #644 / T4 / P1）**：原 `descriptor.json` 僅定義 `vn-2025h2-2026`（`toExclusive: "2027-01-01"`），導致 `2027-01-01` 起回傳 `notApplicable` 並撤回結果卡。已新增 `vn-2027` 規則集（`2027-01-01`–`2028-01-01`），並保留既有 `v003` 觸控目標修正（`calc-kit.css` 與 `style.css` `#undoBtn` 皆為 `min-height: 44px`）。
+- **VAT 發票與個體戶規則嚴格分離**：
+  - **VAT 發票**：`Resolution 204/2025/QH15` 與 `Decree 174/2025/NĐ-CP` 之 `8%` 臨時減稅已於 `2026-12-31` 到期無 2027 展延，自 `2027-01-01` 回歸 `Law on VAT 48/2024/QH15` 標準 **`10%`**（民生維持 `5%`）；歷史期（`2025-07-01`–`2026-12-31`）排除項目僅限第 `174/2025/NĐ-CP` 號政令附錄 I、II（不含煤與汽油例外，且無 IT 整類排除）。UI 預設進入 `2027 (Current · 10%)`，保留 `2025–2026 (Historical · 8%)` 歷史模式。
+  - **個體戶（Hộ kinh doanh）另核**：依 `Circular 40/2021/TT-BTC` 維持 `1.5% / 4.5% / 7.0%`，`Decree 174/2025/NĐ-CP` 之 20% GTGT 減免自 `2027-01-01` 失效（引擎 `vn2027` 參數層亦強制 `vatReliefPermille === vatBasePermille`）。`Decree 141/2026/NĐ-CP` 年營收 `≤ 10 億 VND` 免稅門檻與 `Law 33/2026/QH16` `2027` 年 `> 10 億–100 億 VND` PIT 二選一／`> 100 億 VND` 強制淨所得 PIT 邊界與發票 VAT 稅率嚴格分開。
+- **本機全套閘門驗證結果（僅本機 commit，未 push／未發布／未觸發 Actions／未投遞 `directory-queue`）**：
+  - `check-law-spec.mjs vn-vat-invoice`（無 `--require-r0-verified`）：PASS（`ok: true`，`r0Status: "DRAFT"`，0 errors，1 預期 warning 待獨立覆核）
   - `prepare-preview.mjs`：PASS（`v003`，重建 `offline.html`）
-  - `node --test tools/verify.mjs tools/regression.test.mjs`：22/22 PASS（含 2026/2027 雙期 24,012 組個體戶雙重四捨五入反推對拍）
-  - `batch-regression.mjs vn-vat-invoice`：6/6 PASS（含 `hkdReliefExpiryBoundary` 與 `hkdServiceNetInverse`）
-  - 獨立 Oracle 驗證：10/10 PASS（6 組 2025–2026 歷史＋4 組 2027 新規）
+  - `node --test tools/verify.mjs tools/regression.test.mjs`：22/22 PASS
   - `stability-lint.mjs vn-vat-invoice --strict`：PASS（0 error, 0 warn）
   - `stability-smoke.mjs vn-vat-invoice`：PASS（8/8 gates）
-- **下一步**：已就緒，交由 Codex ThinkTank-2 / 維護總控 / 獨立驗證中心複驗；未自行簽收、未推送、未發布。
+- **下一步**：交回 Codex T4 / 獨立驗證中心就本修訂版進行獨立第二方覆核（`待 Codex 獨立覆核（未自簽）`）；未自行簽收、未推送、未發布。
 
 ## 2026-12-29 · v002 Beta · calculator-kit R&D 3 首款正式同位取代（待確認提交）
 

@@ -21,16 +21,17 @@
     "checkedAt": "2027-01-01",
     "timeZone": "Asia/Ho_Chi_Minh",
     "sources": [
-      "Law on VAT 48/2024/QH15 (10% standard / 5% essential VAT in force from 2027-01-01)",
-      "Resolution 204/2025/QH15 & Decree 174/2025/ND-CP (historical 8% VAT & 20% HKD VAT relief, 2025-07-01..2026-12-31, expired)",
+      "Law on VAT 48/2024/QH15 (Arts. 8-9 statutory VAT tax point; 10% standard / 5% essential VAT in force from 2027-01-01)",
+      "Resolution 204/2025/QH15 & Decree 174/2025/ND-CP (historical 8% VAT & 20% HKD VAT relief, 2025-07-01..2026-12-31, expired; exclusions in Annexes I-II only, Annex III is form Mau so 01)",
       "Circular 40/2021/TT-BTC (Household Business flat VAT + PIT rates: 1.5% / 4.5% / 7.0%)",
       "Decree 141/2026/ND-CP & Law 33/2026/QH16 (1B VND annual VAT/PIT exemption; 2027 1B-10B VND PIT method choice)"
     ],
     "exclusions": [
-      "Excludes special consumption tax, natural resources tax, and 10%-only excluded sectors (telecom, finance, banking, securities, insurance, real estate, metals/mining, IT) from historical 8% relief"
+      "Excludes special consumption tax (except gasoline), natural resources tax, and Decree 174/2025/ND-CP Annex I & II 10%-only excluded sectors (telecom, finance, banking, securities, insurance, real estate, metals, mining except coal; Annex III is declaration form Mau so 01; IT goods/services are NOT blanket-excluded) from historical 2025-07-01..2026-12-31 8% relief"
     ],
     "assumptions": [
-      "Single-transaction quote before personal deductions; annual 1B VND exemption and 2027 10B VND net-income PIT threshold evaluated separately"
+      "Applicable VAT rate follows Vietnam statutory VAT tax point (Law 48/2024/QH15 Arts. 8-9: goods transfer/invoice or service completion/invoice), not merely calculation or payment date",
+      "Single-transaction quote before personal deductions; annual 1B VND exemption and 2027 10B VND net-income PIT threshold evaluated separately from VAT invoice rates"
     ]
   },
   "ruleSets": [
