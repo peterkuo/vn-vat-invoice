@@ -4,14 +4,14 @@
   "uiVersion": "1.2.0",
   "compilerVersion": "1.1.0",
   "r254Revision": 1,
-  "rulePackVersion": "2026.1.0.0",
+  "rulePackVersion": "2027.1.1.0",
   "modules": {},
   "hashes": {
-    "runtime": "c6f05ac0185afdde322c95588c8f7ec81d938cc0237035e24916e82fa195c16d",
+    "runtime": "a608349ecc12feb976b2087c99de436c5d84bfb2b9290e6e0f5c8136a7816cf3",
     "browserBundle": "e2a044aeb65d72803a8c47bacf400605d6f0ccdbe7769d3c00469c6d454016b7",
-    "stylesheet": "b1b9e1f60719835406777920e393a31dffa666833ab9854ceb84673c5c51621c",
-    "descriptor": "0911bfa6c46f3e0ab8f0068dffada00eb9e751d90ce2cb6de8fe4f47000d13a1",
-    "oracles": "c938545ffb8c5a88efd61ea8704d9e1a398d91f61328a9b85786b60de516d192",
+    "stylesheet": "c67541bfdd56518f7f758acbf0401d73c336c5725e3a24564327e86c16a9775c",
+    "descriptor": "6890ea0707f6d744d9b548cab9430821b180980a2d30b510351d6cff72a27d07",
+    "oracles": "1e8bcb4a7fd6d4fc7ab85fa6e77425aba5b749876bc4a95792151a16ffd64334",
     "probes": "622e0573ba6b0bc9a0837f135176d8dfff0943ecebeb6a8708f589265ae87756"
   }
 }

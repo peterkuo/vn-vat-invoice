@@ -241,6 +241,11 @@ button:not(:disabled):active { filter: brightness(0.93); }
   color: var(--accent);
 }
 
+.status-pill.is-historical {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
 #heroOutput {
   display: block;
   font-size: clamp(1.85rem, 6vw, 2.65rem);
@@ -781,7 +786,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #undoBtn[hidden] { display: none; }
 #undoBtn {
   min-width: 44px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 4px 12px;
   border-radius: 999px;
   background: var(--surface);

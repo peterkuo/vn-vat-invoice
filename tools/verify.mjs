@@ -73,13 +73,26 @@ test('calculation engine accuracy across VAT 8%/10%/5% and Ho kinh doanh 1.5%/4.
   assert.equal(svc.totalTax, 7_000_000);
   assert.equal(svc.net, 93_000_000);
 
-  // Ho kinh doanh 20% VAT relief under Decree 174/2025/ND-CP (1.3% / 3.9% / 6.0%)
-  const svcRelief = calc.calculateHkd(100_000_000, 'service', 'gross', true);
-  assert.equal(svcRelief.vatPct, 4.0);
-  assert.equal(svcRelief.totalPct, 6.0);
-  assert.equal(svcRelief.vat, 4_000_000);
-  assert.equal(svcRelief.pit, 2_000_000);
-  assert.equal(svcRelief.totalTax, 6_000_000);
+  // Ho kinh doanh 20% VAT relief under Decree 174/2025/ND-CP: active in 2025-2026 historical period (1.3% / 3.9% / 6.0%)
+  const svcRelief2026 = calc.calculateHkd(100_000_000, 'service', 'gross', true, { evaluationDate: '2026-12-31' });
+  assert.equal(svcRelief2026.vatPct, 4.0);
+  assert.equal(svcRelief2026.totalPct, 6.0);
+  assert.equal(svcRelief2026.vat, 4_000_000);
+  assert.equal(svcRelief2026.pit, 2_000_000);
+  assert.equal(svcRelief2026.totalTax, 6_000_000);
+
+  // From 2027-01-01, Decree 174/2025/ND-CP 20% VAT relief expired -> stays standard 5.0% + 2.0% = 7.0%
+  const svcRelief2027 = calc.calculateHkd(100_000_000, 'service', 'gross', true, { evaluationDate: '2027-01-01' });
+  assert.equal(svcRelief2027.applyRelief, false);
+  assert.equal(svcRelief2027.vatPct, 5.0);
+  assert.equal(svcRelief2027.totalPct, 7.0);
+  assert.equal(svcRelief2027.vat, 5_000_000);
+  assert.equal(svcRelief2027.pit, 2_000_000);
+  assert.equal(svcRelief2027.totalTax, 7_000_000);
+
+  // 2027 PIT 10B VND method-choice cap (Law 33/2026/QH16)
+  assert.equal(calc.calculateHkd(833_333_333, 'goods', 'gross', false, { evaluationDate: '2027-01-01' }).above2027PitChoiceCapMonthly, false);
+  assert.equal(calc.calculateHkd(833_333_334, 'goods', 'gross', false, { evaluationDate: '2027-01-01' }).above2027PitChoiceCapMonthly, true);
 
   // Reverse quote (Target Net -> Gross Quote)
   const quote = calc.calculateHkd(9_300_000, 'service', 'net', false);

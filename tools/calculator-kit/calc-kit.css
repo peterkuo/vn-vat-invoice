@@ -863,7 +863,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #undoBtn[hidden] { display: none; }
 #undoBtn {
   min-width: 44px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 4px 12px;
   border-radius: 999px;
   background: var(--surface);

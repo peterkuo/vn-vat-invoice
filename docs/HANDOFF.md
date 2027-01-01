@@ -5,7 +5,7 @@
 - **Slug / Repo**：`vn-vat-invoice` / `peterkuo/vn-vat-invoice`（**待 GH 發布員統一建倉、推送、啟用 Pages 與投遞 directory-queue**）
 - **地區分類**：**(A) 類硬法規／硬格式地區限定 App**，ISO 3166-1 alpha-2 地區代碼：**`VN`**（公開清單 `webApps` 標記 `data-region="VN"`）。
 - **語系政策**：Beta 期產品內文 UI 提供 `vi` + `en`（其餘首選語系回退 `en`）；`tools/directory-names.json` 已填齊全 18 語系簡短名稱並附越南地區標示（轉正式版前依 `languages.md` 補齊 18 語系 UI）。
-- **目前版本**：`v002 · Beta`（`version.js` 為 `v002`，頁首純文字低調顯示 `v002 · Beta by TaiOne`，計算核心由 `calculator-kit` 驅動）。
+- **目前版本**：`v003 · Beta`（`version.js` 為 `v003`，頁首純文字低調顯示 `v003 · Beta by TaiOne`，計算核心由 `calculator-kit` 驅動，`rulePackVersion: 2027.1.1.0`）。
 
 ## 核心功能與雙導流規範
 - **VAT 發票計算（`calc.js` → `calculator-kit`）**：支援 `8%`（臨時減稅，2025/07/01–2026/12/31）、`10%`（標準／排除產業）、`5%`（民生必需），雙向「未稅 → 含稅」與「含稅 → 反推未稅與稅額」。
@@ -56,6 +56,22 @@ node C:\projects\webApp\webapp-kit\tools\stability-smoke.mjs vn-vat-invoice
 ## 已知限制與下一步
 - 轉正式版（移除 `Beta`）前需補齊全 18 語系 UI（`locales.js`）與 5 角色黑盒假人驗貨（Persona QA）。
 - 待 GH 發布員排隊建倉、推送、啟用 Pages 並投遞 `directory-queue`。
+
+## 2027-01-01 · v003 Beta · MAINT-0101 跨年法規修繕（待 Codex 獨立複驗，禁止自行簽收／推送）
+
+- **跨年高風險根因修正（Inbox #644 / T4 / P1）**：原 `descriptor.json` 僅定義 `vn-2025h2-2026`（`toExclusive: "2027-01-01"`），導致 `2027-01-01` 起回傳 `notApplicable` 並撤回結果卡。本次新增 `vn-2027` 規則集（`2027-01-01`–`2028-01-01`），並保留既有 `v003` 觸控目標修正（`calc-kit.css` 與 `style.css` `#undoBtn` 皆為 `min-height: 44px`）。
+- **一次官方來源核實與雙期模式（R274，`docs/LAW-SPEC.md` 標記 `R0-VERIFIED`）**：
+  - **VAT 發票**：`Resolution 204/2025/QH15` 與 `Decree 174/2025/ND-CP` 之 `8%` 臨時減稅已於 `2026-12-31` 到期且無 2027 展延，自 `2027-01-01` 回歸 `Law on VAT 48/2024/QH15` 標準 **`10%`**（民生必需 `5%`）；排除產業（電信、金融、銀行、證券、保險、不動產、金屬／採礦、特種消費稅品項、IT）全程適用 `10%`。UI 預設進入 `2027 (Current · 10%)`，並保留 `2025–2026 (Historical · 8%)` 歷史模式供對照與舊發票換算；點選 `8%` 自動切入歷史模式、切回 `2027` 自動回復 `10%` 並關閉已過期之 20% 減免。
+  - **個體戶（Hộ kinh doanh）與 VAT 規則嚴格分離**：依 `Circular 40/2021/TT-BTC` 維持 `1.5% / 4.5% / 7.0%`，`Decree 174/2025/ND-CP` 之 20% GTGT 減免自 `2027-01-01` 失效（引擎 `vn2027` 參數層亦強制 `vatReliefPermille === vatBasePermille`）。清楚區分 `Decree 141/2026/ND-CP` 年營收 `≤ 10 億 VND` 免稅門檻，以及 `Law 33/2026/QH16` 自 `2027-01-01` 生效之 `> 10 億–100 億 VND` PIT 計稅方式二選一與 `> 100 億 VND` 強制淨所得 PIT 邊界（`above2027PitChoiceCapMonthly`）。
+- **本機全套閘門驗證結果（僅本機 commit，未 push／未發布／未投遞）**：
+  - `check-law-spec.mjs --require-r0-verified`：PASS（`R0-VERIFIED`，6 官方來源 URL，5 組獨立手算抽查）
+  - `prepare-preview.mjs`：PASS（`v003`，重建 `offline.html`）
+  - `node --test tools/verify.mjs tools/regression.test.mjs`：22/22 PASS（含 2026/2027 雙期 24,012 組個體戶雙重四捨五入反推對拍）
+  - `batch-regression.mjs vn-vat-invoice`：6/6 PASS（含 `hkdReliefExpiryBoundary` 與 `hkdServiceNetInverse`）
+  - 獨立 Oracle 驗證：10/10 PASS（6 組 2025–2026 歷史＋4 組 2027 新規）
+  - `stability-lint.mjs vn-vat-invoice --strict`：PASS（0 error, 0 warn）
+  - `stability-smoke.mjs vn-vat-invoice`：PASS（8/8 gates）
+- **下一步**：已就緒，交由 Codex ThinkTank-2 / 維護總控 / 獨立驗證中心複驗；未自行簽收、未推送、未發布。
 
 ## 2026-12-29 · v002 Beta · calculator-kit R&D 3 首款正式同位取代（待確認提交）
 

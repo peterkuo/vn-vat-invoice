@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "sourceVersion": "calculator-kit-1.1.0",
   "shared": [
     "calc-kit.js",
@@ -27,7 +27,7 @@
     },
     "amountField": {
       "kind": "field",
-      "basis": "VN-VAT-FIELD-001: Invalid VND input retracts VAT total and recovers cleanly",
+      "basis": "VN-VAT-FIELD-001: Invalid VND input retracts 2027 10% VAT total and recovers cleanly",
       "regional": true
     },
     "threshold2026Boundary": {
@@ -38,6 +38,11 @@
     "hkdReverseJumpBoundary": {
       "kind": "boundary",
       "basis": "VN-HKD-REVERSE-JUMP-1000: Double-rounding step jump from 999 -> 1074 to 1000 -> 1076 skipping 1075",
+      "regional": true
+    },
+    "hkdReliefExpiryBoundary": {
+      "kind": "boundary",
+      "basis": "VN-HKD-RELIEF-EXPIRY-2027: Decree 174/2025 20% VAT relief expires after 2026-12-31",
       "regional": true
     },
     "hkdServiceNetInverse": {

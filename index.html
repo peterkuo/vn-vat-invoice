@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="author" content="TaiOne">
   <meta name="theme-color" content="#f5f3ec">
-  <meta name="description" content="Vietnam VAT (8% relief / 10% / 5%) inclusive/exclusive &amp; Hộ kinh doanh household tax (1.5% / 4.5% / 7%) offline calculator.">
+  <meta name="description" content="Vietnam VAT (2027 10% standard / 5% essential &amp; historical 2025–2026 8% relief) &amp; Hộ kinh doanh household tax (1.5% / 4.5% / 7%) offline calculator.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="VN VAT &amp; Household Tax">
-  <meta property="og:description" content="Calculate Vietnam 8%/10%/5% VAT invoices and 1.5%/4.5%/7% Hộ kinh doanh taxes offline.">
+  <meta property="og:description" content="Calculate Vietnam 2027 10%/5% VAT invoices, historical 2025–2026 8% relief, and 1.5%/4.5%/7% Hộ kinh doanh taxes offline.">
   <title>VN VAT &amp; Household Tax</title>
   <!-- web:head -->
   <link rel="manifest" href="./manifest.webmanifest">
@@ -53,20 +53,20 @@
     </div>
 
     <div class="mode-tabs" role="tablist" aria-label="Tax mode">
-      <button type="button" class="mode-tab" data-mode="vat" aria-pressed="true" data-text="modeVat">VAT Invoice (8% / 10% / 5%)</button>
+      <button type="button" class="mode-tab" data-mode="vat" aria-pressed="true" data-text="modeVat">VAT Invoice (10% / 5% / 8%)</button>
       <button type="button" class="mode-tab" data-mode="hkd" aria-pressed="false" data-text="modeHkd">Household quotes</button>
     </div>
 
     <section id="resultCard" class="card hero-card" aria-live="polite">
       <div class="print-only-header">
         <h1 data-text="appTitle">VN VAT &amp; Household Tax</h1>
-        <p data-text="printSubtitle">Vietnam VAT Invoice &amp; Household Business Tax Worksheet (2025–2026)</p>
+        <p data-text="printSubtitle">Vietnam VAT Invoice &amp; Household Business Tax Worksheet (2027 &amp; Historical 2025–2026)</p>
         <p id="printMeta" dir="ltr"></p>
       </div>
 
       <div class="hero-head">
         <span id="heroLabel" class="label">Total incl. VAT</span>
-        <span id="statusPill" class="status-pill">8% Relief (07/2025–12/2026)</span>
+        <span id="statusPill" class="status-pill">10% Standard VAT (2027)</span>
       </div>
       <div class="hero-metric">
         <output id="heroOutput" dir="ltr">0 ₫</output>
@@ -79,7 +79,7 @@
           <strong id="bdVal1" class="num" dir="ltr">0 ₫</strong>
         </div>
         <div class="bd-cell">
-          <span id="bdLabel2">VAT (8%)</span>
+          <span id="bdLabel2">VAT (10%)</span>
           <strong id="bdVal2" class="num" dir="ltr">0 ₫</strong>
         </div>
         <div class="bd-cell">
@@ -99,7 +99,7 @@
         <ul class="ck-trace-list">
           <li>
             <span data-text="traceRuleLabel">Active rule pack</span>
-            <strong id="traceRuleVal" dir="ltr">vn-2025h2-2026</strong>
+            <strong id="traceRuleVal" dir="ltr">vn-2027</strong>
           </li>
           <li>
             <span data-text="traceRoundingLabel">Statutory rounding</span>
@@ -107,7 +107,7 @@
           </li>
           <li>
             <span data-text="traceFormulaLabel">Calculation formula</span>
-            <strong id="traceFormulaVal" dir="ltr">VAT = round(preTax × 8 / 100)</strong>
+            <strong id="traceFormulaVal" dir="ltr">VAT = round(preTax × 10 / 100)</strong>
           </li>
         </ul>
       </details>
@@ -135,6 +135,14 @@
       </div>
 
       <div class="field">
+        <span class="label" data-text="periodLabel">Tax period</span>
+        <div class="dir-row" role="group">
+          <button type="button" class="dir-btn" data-period="2027" aria-pressed="true" data-text="period2027">2027 (Current · 10%)</button>
+          <button type="button" class="dir-btn" data-period="2026" aria-pressed="false" data-text="period2026">2025–2026 (Historical · 8%)</button>
+        </div>
+      </div>
+
+      <div class="field">
         <span class="label" data-text="dirLabel">Calculation direction</span>
         <div class="dir-row" role="group">
           <button id="dirBtnA" type="button" class="dir-btn" data-dir="a" aria-pressed="true">Excl. → Incl. (+VAT)</button>
@@ -145,17 +153,17 @@
       <div id="vatGroup" class="field">
         <span class="label" data-text="vatRateLabel">VAT rate</span>
         <div class="rate-grid" role="group">
-          <button type="button" class="seg-btn" data-vat="8" aria-pressed="true">
-            <strong>8%</strong>
-            <small data-text="vat8Sub">Relief (Res. 204)</small>
-          </button>
-          <button type="button" class="seg-btn" data-vat="10" aria-pressed="false">
+          <button type="button" class="seg-btn" data-vat="10" aria-pressed="true">
             <strong>10%</strong>
             <small data-text="vat10Sub">Standard / Excluded</small>
           </button>
           <button type="button" class="seg-btn" data-vat="5" aria-pressed="false">
             <strong>5%</strong>
             <small data-text="vat5Sub">Essential goods</small>
+          </button>
+          <button type="button" class="seg-btn" data-vat="8" aria-pressed="false">
+            <strong>8%</strong>
+            <small data-text="vat8Sub">Historical ≤ 2026</small>
           </button>
         </div>
       </div>
@@ -217,7 +225,7 @@
     <button id="share" type="button" data-text="share">Share</button>
 
     <section class="help-section">
-      <h3 data-text="rulesHeading">Vietnam 2025–2026 Legal Basis</h3>
+      <h3 data-text="rulesHeading">Vietnam 2027 &amp; Historical 2025–2026 Legal Basis</h3>
       <p data-text="rulesVatNote"></p>
       <p data-text="rulesHkdNote"></p>
     </section>

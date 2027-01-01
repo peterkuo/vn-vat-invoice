@@ -4,7 +4,7 @@
   const descriptor = Object.freeze({
   "schemaVersion": "1.0.0",
   "id": "vn-vat-invoice",
-  "revision": "1.0.0",
+  "revision": "1.1.0",
   "mode": "production",
   "templates": [
     "A",
@@ -15,24 +15,25 @@
   "LAW_META": {
     "region": "VN",
     "jurisdiction": "VN-National",
-    "taxYear": 2026,
-    "effectiveFrom": "2025-07-01",
-    "effectiveTo": "2026-12-31",
-    "reviewDue": "2026-12-31",
-    "authority": "Quốc hội · 204/2025/QH15",
-    "officialUrl": "https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-204-2025-qh15-ve-giam-thue-gia-tri-gia-tang-119250628082120511.htm",
-    "checkedAt": "2026-12-29",
+    "taxYear": 2027,
+    "effectiveFrom": "2027-01-01",
+    "effectiveTo": "2027-12-31",
+    "reviewDue": "2027-12-31",
+    "authority": "Quốc hội · 48/2024/QH15 & 33/2026/QH16",
+    "officialUrl": "https://xaydungchinhsach.chinhphu.vn/nghi-dinh-so-141-2026-nd-cp-quy-dinh-moi-ve-chinh-sach-thue-doi-voi-ho-kinh-doanh-doanh-nghiep-119260430091642895.htm",
+    "checkedAt": "2027-01-01",
     "timeZone": "Asia/Ho_Chi_Minh",
     "sources": [
-      "Resolution 204/2025/QH15 & Decree 174/2025/ND-CP (8% VAT relief 2025-07-01..2026-12-31)",
-      "Circular 40/2021/TT-BTC (Household Business flat VAT + PIT rates)",
-      "Decree 141/2026/ND-CP (1,000,000,000 VND annual exemption threshold from 2026)"
+      "Law on VAT 48/2024/QH15 (10% standard / 5% essential VAT in force from 2027-01-01)",
+      "Resolution 204/2025/QH15 & Decree 174/2025/ND-CP (historical 8% VAT & 20% HKD VAT relief, 2025-07-01..2026-12-31, expired)",
+      "Circular 40/2021/TT-BTC (Household Business flat VAT + PIT rates: 1.5% / 4.5% / 7.0%)",
+      "Decree 141/2026/ND-CP & Law 33/2026/QH16 (1B VND annual VAT/PIT exemption; 2027 1B-10B VND PIT method choice)"
     ],
     "exclusions": [
-      "Excludes special consumption tax, natural resources tax, and excluded 10%-only sectors when 8% is selected"
+      "Excludes special consumption tax, natural resources tax, and 10%-only excluded sectors (telecom, finance, banking, securities, insurance, real estate, metals/mining, IT) from historical 8% relief"
     ],
     "assumptions": [
-      "Single-transaction quote before personal deductions; annual exemption evaluated separately"
+      "Single-transaction quote before personal deductions; annual 1B VND exemption and 2027 10B VND net-income PIT threshold evaluated separately"
     ]
   },
   "ruleSets": [
@@ -41,6 +42,12 @@
       "from": "2025-07-01",
       "toExclusive": "2027-01-01",
       "paramsRef": "vn2026"
+    },
+    {
+      "id": "vn-2027",
+      "from": "2027-01-01",
+      "toExclusive": "2028-01-01",
+      "paramsRef": "vn2027"
     }
   ],
   "format": {
@@ -80,7 +87,7 @@
         "8",
         "10"
       ],
-      "default": "8",
+      "default": "10",
       "privacy": "public",
       "required": true
     },
@@ -128,12 +135,12 @@
   ],
   "presets": [
     {
-      "id": "vat-8pct-10m",
+      "id": "vat-10pct-10m",
       "kind": "synthetic",
       "values": {
         "mode": "vat",
         "amount": "10000000",
-        "vatRate": "8",
+        "vatRate": "10",
         "vatDir": "excl",
         "hkdSector": "goods",
         "hkdDir": "gross",
@@ -146,11 +153,11 @@
       "values": {
         "mode": "hkd",
         "amount": "50000000",
-        "vatRate": "8",
+        "vatRate": "10",
         "vatDir": "excl",
         "hkdSector": "service",
         "hkdDir": "net",
-        "hkdRelief": true
+        "hkdRelief": false
       }
     }
   ],
@@ -190,6 +197,45 @@
       "maxInputVnd": "1000000000000",
       "threshold2025": "100000000",
       "threshold2026": "1000000000",
+      "pitChoiceCap2027": "10000000000",
+      "solverMaxGross": "1200000000000"
+    },
+    "vn2027": {
+      "vatRates": {
+        "5": {
+          "pct": "5",
+          "grossDiv": "105"
+        },
+        "8": {
+          "pct": "8",
+          "grossDiv": "108"
+        },
+        "10": {
+          "pct": "10",
+          "grossDiv": "110"
+        }
+      },
+      "hkdSectors": {
+        "goods": {
+          "vatBasePermille": "10",
+          "vatReliefPermille": "10",
+          "pitPermille": "5"
+        },
+        "prod": {
+          "vatBasePermille": "30",
+          "vatReliefPermille": "30",
+          "pitPermille": "15"
+        },
+        "service": {
+          "vatBasePermille": "50",
+          "vatReliefPermille": "50",
+          "pitPermille": "20"
+        }
+      },
+      "maxInputVnd": "1000000000000",
+      "threshold2025": "100000000",
+      "threshold2026": "1000000000",
+      "pitChoiceCap2027": "10000000000",
       "solverMaxGross": "1200000000000"
     }
   },
@@ -507,6 +553,14 @@
         "$n.hkdGross",
         "$p.threshold2025"
       ]
+    },
+    {
+      "id": "above2027PitChoiceCapMonthly",
+      "op": "logic.gt",
+      "args": [
+        "$n.hkdAnnualized",
+        "$p.pitChoiceCap2027"
+      ]
     }
   ],
   "outputs": [
@@ -569,6 +623,11 @@
       "id": "below2025ThresholdDirect",
       "ref": "$n.below2025ThresholdDirect",
       "type": "boolean"
+    },
+    {
+      "id": "above2027PitChoiceCapMonthly",
+      "ref": "$n.above2027PitChoiceCapMonthly",
+      "type": "boolean"
     }
   ],
   "layout": {
@@ -616,7 +675,11 @@
       "VN-VAT-INCL-8PCT-100K-CONSERVATION",
       "VN-HKD-SERVICE-RELIEF-GROSS-50M",
       "VN-HKD-SERVICE-NET-REVERSE-1000",
-      "VN-HKD-THRESHOLD-2026-BOUNDARY"
+      "VN-HKD-THRESHOLD-2026-BOUNDARY",
+      "VN-VAT-2027-EXCL-10PCT-10M",
+      "VN-VAT-2027-INCL-10PCT-100K-CONSERVATION",
+      "VN-HKD-2027-RELIEF-EXPIRED-SERVICE-50M",
+      "VN-HKD-2027-PIT-CHOICE-10B-BOUNDARY"
     ]
   },
   "acceptance": {

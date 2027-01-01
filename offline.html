@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="author" content="TaiOne">
   <meta name="theme-color" content="#f5f3ec">
-  <meta name="description" content="Vietnam VAT (8% relief / 10% / 5%) inclusive/exclusive &amp; Hộ kinh doanh household tax (1.5% / 4.5% / 7%) offline calculator.">
+  <meta name="description" content="Vietnam VAT (2027 10% standard / 5% essential &amp; historical 2025–2026 8% relief) &amp; Hộ kinh doanh household tax (1.5% / 4.5% / 7%) offline calculator.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="VN VAT &amp; Household Tax">
-  <meta property="og:description" content="Calculate Vietnam 8%/10%/5% VAT invoices and 1.5%/4.5%/7% Hộ kinh doanh taxes offline.">
+  <meta property="og:description" content="Calculate Vietnam 2027 10%/5% VAT invoices, historical 2025–2026 8% relief, and 1.5%/4.5%/7% Hộ kinh doanh taxes offline.">
   <title>VN VAT &amp; Household Tax</title>
   <meta name="robots" content="noindex">
   <style>
@@ -253,6 +253,11 @@ button:not(:disabled):active { filter: brightness(0.93); }
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.status-pill.is-historical {
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 #heroOutput {
@@ -795,7 +800,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #undoBtn[hidden] { display: none; }
 #undoBtn {
   min-width: 44px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 4px 12px;
   border-radius: 999px;
   background: var(--surface);
@@ -965,20 +970,20 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     </div>
 
     <div class="mode-tabs" role="tablist" aria-label="Tax mode">
-      <button type="button" class="mode-tab" data-mode="vat" aria-pressed="true" data-text="modeVat">VAT Invoice (8% / 10% / 5%)</button>
+      <button type="button" class="mode-tab" data-mode="vat" aria-pressed="true" data-text="modeVat">VAT Invoice (10% / 5% / 8%)</button>
       <button type="button" class="mode-tab" data-mode="hkd" aria-pressed="false" data-text="modeHkd">Household quotes</button>
     </div>
 
     <section id="resultCard" class="card hero-card" aria-live="polite">
       <div class="print-only-header">
         <h1 data-text="appTitle">VN VAT &amp; Household Tax</h1>
-        <p data-text="printSubtitle">Vietnam VAT Invoice &amp; Household Business Tax Worksheet (2025–2026)</p>
+        <p data-text="printSubtitle">Vietnam VAT Invoice &amp; Household Business Tax Worksheet (2027 &amp; Historical 2025–2026)</p>
         <p id="printMeta" dir="ltr"></p>
       </div>
 
       <div class="hero-head">
         <span id="heroLabel" class="label">Total incl. VAT</span>
-        <span id="statusPill" class="status-pill">8% Relief (07/2025–12/2026)</span>
+        <span id="statusPill" class="status-pill">10% Standard VAT (2027)</span>
       </div>
       <div class="hero-metric">
         <output id="heroOutput" dir="ltr">0 ₫</output>
@@ -991,7 +996,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
           <strong id="bdVal1" class="num" dir="ltr">0 ₫</strong>
         </div>
         <div class="bd-cell">
-          <span id="bdLabel2">VAT (8%)</span>
+          <span id="bdLabel2">VAT (10%)</span>
           <strong id="bdVal2" class="num" dir="ltr">0 ₫</strong>
         </div>
         <div class="bd-cell">
@@ -1011,7 +1016,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
         <ul class="ck-trace-list">
           <li>
             <span data-text="traceRuleLabel">Active rule pack</span>
-            <strong id="traceRuleVal" dir="ltr">vn-2025h2-2026</strong>
+            <strong id="traceRuleVal" dir="ltr">vn-2027</strong>
           </li>
           <li>
             <span data-text="traceRoundingLabel">Statutory rounding</span>
@@ -1019,7 +1024,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
           </li>
           <li>
             <span data-text="traceFormulaLabel">Calculation formula</span>
-            <strong id="traceFormulaVal" dir="ltr">VAT = round(preTax × 8 / 100)</strong>
+            <strong id="traceFormulaVal" dir="ltr">VAT = round(preTax × 10 / 100)</strong>
           </li>
         </ul>
       </details>
@@ -1047,6 +1052,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
       </div>
 
       <div class="field">
+        <span class="label" data-text="periodLabel">Tax period</span>
+        <div class="dir-row" role="group">
+          <button type="button" class="dir-btn" data-period="2027" aria-pressed="true" data-text="period2027">2027 (Current · 10%)</button>
+          <button type="button" class="dir-btn" data-period="2026" aria-pressed="false" data-text="period2026">2025–2026 (Historical · 8%)</button>
+        </div>
+      </div>
+
+      <div class="field">
         <span class="label" data-text="dirLabel">Calculation direction</span>
         <div class="dir-row" role="group">
           <button id="dirBtnA" type="button" class="dir-btn" data-dir="a" aria-pressed="true">Excl. → Incl. (+VAT)</button>
@@ -1057,17 +1070,17 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
       <div id="vatGroup" class="field">
         <span class="label" data-text="vatRateLabel">VAT rate</span>
         <div class="rate-grid" role="group">
-          <button type="button" class="seg-btn" data-vat="8" aria-pressed="true">
-            <strong>8%</strong>
-            <small data-text="vat8Sub">Relief (Res. 204)</small>
-          </button>
-          <button type="button" class="seg-btn" data-vat="10" aria-pressed="false">
+          <button type="button" class="seg-btn" data-vat="10" aria-pressed="true">
             <strong>10%</strong>
             <small data-text="vat10Sub">Standard / Excluded</small>
           </button>
           <button type="button" class="seg-btn" data-vat="5" aria-pressed="false">
             <strong>5%</strong>
             <small data-text="vat5Sub">Essential goods</small>
+          </button>
+          <button type="button" class="seg-btn" data-vat="8" aria-pressed="false">
+            <strong>8%</strong>
+            <small data-text="vat8Sub">Historical ≤ 2026</small>
           </button>
         </div>
       </div>
@@ -1129,7 +1142,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     <button id="share" type="button" data-text="share">Share</button>
 
     <section class="help-section">
-      <h3 data-text="rulesHeading">Vietnam 2025–2026 Legal Basis</h3>
+      <h3 data-text="rulesHeading">Vietnam 2027 &amp; Historical 2025–2026 Legal Basis</h3>
       <p data-text="rulesVatNote"></p>
       <p data-text="rulesHkdNote"></p>
     </section>
@@ -1195,8 +1208,11 @@ const messages = {
     "close": "Close",
     "undoAction": "Undo",
     "redoAction": "Redo",
-    "modeVat": "VAT Invoice (8% / 10% / 5%)",
+    "modeVat": "VAT Invoice (10% / 5% / 8%)",
     "modeHkd": "Household quotes",
+    "periodLabel": "Tax period",
+    "period2027": "2027 (Current · 10%)",
+    "period2026": "2025–2026 (Historical · 8%)",
     "heroVatExcl": "Total incl. VAT",
     "heroVatIncl": "Pre-tax amount",
     "heroHkdGross": "Quote · VAT + PIT before exemptions",
@@ -1204,8 +1220,9 @@ const messages = {
     "heroSubVat": "VAT ({rate}%): {vat}",
     "heroSubHkdGross": "Net kept: {net} ({pct}% tax)",
     "heroSubHkdNet": "Tax ({pct}%): {tax} · Net: {net}",
-    "pillVat8": "8% Relief (07/2025–12/2026)",
-    "pillVat10": "10% Standard VAT",
+    "pillVat8": "8% Historical Relief (07/2025–12/2026)",
+    "pillVat10": "10% Standard VAT (2027)",
+    "pillVat10Hist": "10% Standard / Excluded (2025–2026)",
     "pillVat5": "5% Essential VAT",
     "pillHkd": "{sector} · {pct}%",
     "bdPreTax": "Pre-tax",
@@ -1215,8 +1232,9 @@ const messages = {
     "bdHkdVat": "VAT ({pct}%)",
     "bdHkdPit": "PIT ({pct}%)",
     "bdNetKept": "Net kept",
-    "thresholdUnder": "If monthly: {annual}/yr ≤ 1B VND. Exempt in 2026. The quote above ignores exemptions.",
-    "thresholdOver": "If monthly: {annual}/yr > 1B VND. Quote only. Actual PIT depends on annual deductions and method.",
+    "thresholdUnder": "If monthly: {annual}/yr ≤ 1B VND. Exempt from VAT & PIT (Decree 141/2026 & Law 33/2026). Quote above ignores exemptions.",
+    "thresholdOver": "If monthly: {annual}/yr (> 1B to 10B VND). In 2027, choose flat revenue PIT or net-income PIT (Law 33/2026). Quote only.",
+    "thresholdOver10B": "If monthly: {annual}/yr (> 10B VND). From 2027, net-income PIT (Revenue − Expenses) is mandatory (Law 33/2026). Flat quote is illustrative only.",
     "traceSummary": "Formula & statutory rounding",
     "traceRuleLabel": "Active rule pack",
     "traceRoundingLabel": "Statutory rounding",
@@ -1225,14 +1243,14 @@ const messages = {
     "amountLabel": "Amount (VND)",
     "amountEquiv": "= {vnd} ₫ · {short}",
     "amountInvalidHint": "Enter an integer between 0 and 1,000,000,000,000 VND (step 1).",
-    "dateNotApplicableHint": "Current date is outside the effective period (from 2025-07-01) of this rule pack.",
+    "dateNotApplicableHint": "Selected date is outside the supported period (2025-07-01 to 2027-12-31) of this rule pack.",
     "dirLabel": "Calculation direction",
     "dirVatExcl": "Excl. → Incl. (+VAT)",
     "dirVatIncl": "Incl. → Excl. (Extract)",
     "dirHkdGross": "Revenue → Tax & Net",
     "dirHkdNet": "Target Net → Gross Quote",
     "vatRateLabel": "VAT rate",
-    "vat8Sub": "Relief (Res. 204)",
+    "vat8Sub": "Historical ≤ 2026",
     "vat10Sub": "Standard / Excluded",
     "vat5Sub": "Essential goods",
     "hkdSectorLabel": "Sector · flat-rate illustration",
@@ -1245,7 +1263,8 @@ const messages = {
     "sectorService": "Services",
     "sectorServiceSub": "5.0% VAT + 2.0% PIT",
     "sectorServiceRelief": "4.0% VAT + 2.0% PIT",
-    "hkdReliefLabel": "Apply 20% VAT reduction (Decree 174/2025/ND-CP)",
+    "hkdReliefLabel": "Apply 20% VAT reduction (Decree 174/2025 · 2025–2026 only)",
+    "hkdReliefExpiredLabel": "20% VAT reduction expired 2026-12-31 (switch to 2025–2026 historical)",
     "copySummary": "Copy summary",
     "exportCsv": "CSV",
     "exportCsvAria": "Download CSV breakdown",
@@ -1265,11 +1284,11 @@ const messages = {
     "mirrorSyncWarn": "Saved to current version, but legacy v1 rollback mirror could not be updated.",
     "storageRecoverBtn": "Reset saved data",
     "storageReloadBtn": "Load latest data",
-    "printSubtitle": "Vietnam VAT Invoice & Household Business Tax Worksheet (2025–2026)",
-    "disclaimerShort": "Local estimate only (Vietnam 2025–2026 rules). Not official tax, legal, or accounting advice.",
-    "rulesHeading": "Vietnam 2025–2026 Legal Basis",
-    "rulesVatNote": "VAT 8% temporary reduction applies from July 1, 2025 through December 31, 2026 under National Assembly Resolution 204/2025/QH15 and Decree 174/2025/ND-CP (replacing 10% for eligible goods/services; telecom, finance, banking, real estate, metals/mining, and special consumption items remain 10% or statutory rates).",
-    "rulesHkdNote": "Use these rates for a quote on a fully taxable transaction. They do not calculate annual liability. From 1 Jan 2026, annual turnover up to VND 1 billion is exempt under Decrees 68 and 141/2026/NĐ-CP. Check eligibility, PIT deductions and the required accounting method separately.",
+    "printSubtitle": "Vietnam VAT Invoice & Household Business Tax Worksheet (2027 & Historical 2025–2026)",
+    "disclaimerShort": "Local estimate only (Vietnam 2027 & historical 2025–2026 rules). Not official tax, legal, or accounting advice.",
+    "rulesHeading": "Vietnam 2027 & Historical 2025–2026 Legal Basis",
+    "rulesVatNote": "VAT invoices: From January 1, 2027, the temporary 8% VAT reduction (Resolution 204/2025/QH15 & Decree 174/2025/ND-CP, valid 2025-07-01 to 2026-12-31) expired and reverted to 10% standard VAT (5% essential) under Law on VAT 48/2024/QH15. Excluded sectors (telecom, banking, finance, securities, insurance, real estate, metals/mining, SCT goods, IT) remained 10% throughout. Switch to 2025–2026 historical mode for prior-period invoices.",
+    "rulesHkdNote": "Household businesses (separate from VAT invoice rules): Flat percentage-on-revenue rates under Circular 40/2021/TT-BTC (1.5% / 4.5% / 7.0%; 20% VAT relief expired 2026-12-31) illustrate a single fully taxable transaction before exemptions. Under Decree 141/2026/ND-CP & Law 33/2026/QH16 (from 2027-01-01): annual revenue ≤ 1B VND is VAT/PIT exempt; > 1B–10B VND may choose flat revenue PIT or net-income PIT; > 10B VND requires net-income PIT.",
     "regionHeading": "Applicable Region & Disclaimer",
     "regionNotice": "Strictly built for Vietnam (VN) VAT invoices and Hộ kinh doanh tax estimation. Calculations run 100% locally on your device for reference only and do not constitute official tax, legal, or financial advice. Confirm invoice eligibility and declarations with your local tax authority (Cơ quan thuế) or accountant.",
     "share": "Share",
@@ -1300,8 +1319,8 @@ const messages = {
     "latest": "Already up to date.",
     "updated": "Update saved. It will apply next time you open the app.",
     "updateFailed": "Update failed. Try again when online.",
-    "summaryVatTemplate": "VN VAT Invoice ({rate}% · {dir})\nPre-tax: {preTax}\nVAT ({rate}%): {vat}\nTotal incl. VAT: {total}",
-    "summaryHkdTemplate": "VN quote before exemptions ({sector} · {pct}%)\nGross revenue: {gross}\nVAT ({vatPct}%): {vat}\nPIT ({pitPct}%): {pit}\nTotal tax: {totalTax}\nNet kept: {net}"
+    "summaryVatTemplate": "VN VAT Invoice ({period} · {rate}% · {dir})\nPre-tax: {preTax}\nVAT ({rate}%): {vat}\nTotal incl. VAT: {total}",
+    "summaryHkdTemplate": "VN quote before exemptions ({period} · {sector} · {pct}%)\nGross revenue: {gross}\nVAT ({vatPct}%): {vat}\nPIT ({pitPct}%): {pit}\nTotal tax: {totalTax}\nNet kept: {net}"
   },
   "vi": {
     "name": "Tiếng Việt",
@@ -1313,8 +1332,11 @@ const messages = {
     "close": "Đóng",
     "undoAction": "Hoàn tác",
     "redoAction": "Làm lại",
-    "modeVat": "Hóa đơn GTGT (8% / 10% / 5%)",
+    "modeVat": "Hóa đơn GTGT (10% / 5% / 8%)",
     "modeHkd": "Báo giá hộ kinh doanh",
+    "periodLabel": "Kỳ áp dụng",
+    "period2027": "2027 (Hiện hành · 10%)",
+    "period2026": "2025–2026 (Lịch sử · 8%)",
     "heroVatExcl": "Tổng thanh toán (gồm VAT)",
     "heroVatIncl": "Giá chưa gồm VAT",
     "heroHkdGross": "Báo giá · GTGT + TNCN trước miễn giảm",
@@ -1322,8 +1344,9 @@ const messages = {
     "heroSubVat": "Thuế GTGT ({rate}%): {vat}",
     "heroSubHkdGross": "Thực nhận: {net} (thuế {pct}%)",
     "heroSubHkdNet": "Thuế ({pct}%): {tax} · Thực nhận: {net}",
-    "pillVat8": "Giảm VAT 8% (07/2025–12/2026)",
-    "pillVat10": "Thuế suất chuẩn 10%",
+    "pillVat8": "Lịch sử giảm VAT 8% (07/2025–12/2026)",
+    "pillVat10": "Thuế suất chuẩn 10% (2027)",
+    "pillVat10Hist": "Thuế suất chuẩn / Loại trừ 10% (2025–2026)",
     "pillVat5": "Hàng thiết yếu 5%",
     "pillHkd": "{sector} · {pct}%",
     "bdPreTax": "Chưa VAT",
@@ -1333,8 +1356,9 @@ const messages = {
     "bdHkdVat": "GTGT ({pct}%)",
     "bdHkdPit": "TNCN ({pct}%)",
     "bdNetKept": "Thực nhận",
-    "thresholdUnder": "Nếu theo tháng: {annual}/năm ≤ 1 tỷ, được miễn năm 2026. Báo giá trên chưa áp dụng miễn thuế.",
-    "thresholdOver": "Nếu theo tháng: {annual}/năm > 1 tỷ. Báo giá chưa tính giảm trừ và phương pháp tính TNCN thực tế.",
+    "thresholdUnder": "Nếu theo tháng: {annual}/năm ≤ 1 tỷ, miễn GTGT & TNCN (NĐ 141/2026 & Luật 33/2026). Báo giá trên chưa áp dụng miễn thuế.",
+    "thresholdOver": "Nếu theo tháng: {annual}/năm (> 1–10 tỷ). Từ 2027 được chọn tính TNCN theo tỷ lệ doanh thu hoặc thu nhập ròng (Luật 33/2026).",
+    "thresholdOver10B": "Nếu theo tháng: {annual}/năm (> 10 tỷ). Từ 2027 bắt buộc tính TNCN theo thu nhập (Doanh thu − Chi phí, Luật 33/2026). Báo giá chỉ minh họa.",
     "traceSummary": "Công thức & quy tắc làm tròn",
     "traceRuleLabel": "Bộ quy tắc áp dụng",
     "traceRoundingLabel": "Quy tắc làm tròn",
@@ -1343,14 +1367,14 @@ const messages = {
     "amountLabel": "Số tiền (VNĐ)",
     "amountEquiv": "= {vnd} ₫ · {short}",
     "amountInvalidHint": "Nhập số nguyên từ 0 đến 1.000.000.000.000 VNĐ (bước 1).",
-    "dateNotApplicableHint": "Ngày hiện tại nằm ngoài thời kỳ hiệu lực (từ 01/07/2025) của bộ quy tắc này.",
+    "dateNotApplicableHint": "Ngày đã chọn nằm ngoài giai đoạn hỗ trợ (01/07/2025 đến 31/12/2027) của bộ quy tắc này.",
     "dirLabel": "Chiều tính",
     "dirVatExcl": "Chưa VAT → Đã gồm VAT",
     "dirVatIncl": "Đã gồm VAT → Tách chưa VAT",
     "dirHkdGross": "Doanh thu → Thuế & Thực nhận",
     "dirHkdNet": "Muốn thực nhận → Giá báo",
     "vatRateLabel": "Thuế suất GTGT",
-    "vat8Sub": "Giảm thuế (NQ 204)",
+    "vat8Sub": "Lịch sử ≤ 2026",
     "vat10Sub": "Chuẩn / Loại trừ",
     "vat5Sub": "Thiết yếu",
     "hkdSectorLabel": "Ngành nghề · minh họa theo tỷ lệ",
@@ -1363,7 +1387,8 @@ const messages = {
     "sectorService": "Dịch vụ",
     "sectorServiceSub": "5.0% GTGT + 2.0% TNCN",
     "sectorServiceRelief": "4.0% GTGT + 2.0% TNCN",
-    "hkdReliefLabel": "Áp dụng giảm 20% mức tỷ lệ GTGT (NĐ 174/2025/NĐ-CP)",
+    "hkdReliefLabel": "Áp dụng giảm 20% tỷ lệ GTGT (NĐ 174/2025 · chỉ 2025–2026)",
+    "hkdReliefExpiredLabel": "Giảm 20% GTGT đã hết hạn 31/12/2026 (chọn kỳ 2025–2026 để tra cứu)",
     "copySummary": "Sao chép kết quả",
     "exportCsv": "CSV",
     "exportCsvAria": "Tải bảng tính CSV",
@@ -1383,11 +1408,11 @@ const messages = {
     "mirrorSyncWarn": "Đã lưu bản hiện tại, nhưng chưa đồng bộ được bản sao tương thích v1.",
     "storageRecoverBtn": "Đặt lại dữ liệu lưu",
     "storageReloadBtn": "Tải dữ liệu mới nhất",
-    "printSubtitle": "Phiếu tính Thuế GTGT & Thuế Hộ Kinh Doanh Việt Nam (2025–2026)",
-    "disclaimerShort": "Chỉ dùng tham khảo trên thiết bị (quy định VN 2025–2026), không phải tư vấn thuế hay pháp lý chính thức.",
-    "rulesHeading": "Căn cứ pháp lý Việt Nam 2025–2026",
-    "rulesVatNote": "Thuế GTGT 8% áp dụng từ 01/07/2025 đến hết 31/12/2026 theo Nghị quyết 204/2025/QH15 và Nghị định 174/2025/NĐ-CP (giảm từ 10% xuống 8% cho nhóm hàng hóa, dịch vụ đủ điều kiện; viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản, kim loại, khai khoáng và hàng chịu thuế TTĐB giữ mức 10% hoặc theo quy định).",
-    "rulesHkdNote": "Tỷ lệ chỉ dùng để báo giá cho giao dịch chịu thuế toàn phần. Từ 01/01/2026, doanh thu năm không quá 1 tỷ đồng được miễn theo NĐ 68 và 141/2026/NĐ-CP. Cần xác định riêng khoản giảm trừ, phương pháp tính và nghĩa vụ thuế cả năm.",
+    "printSubtitle": "Phiếu tính Thuế GTGT & Thuế Hộ Kinh Doanh Việt Nam (2027 & Lịch sử 2025–2026)",
+    "disclaimerShort": "Chỉ dùng tham khảo trên thiết bị (quy định VN 2027 & lịch sử 2025–2026), không phải tư vấn thuế hay pháp lý chính thức.",
+    "rulesHeading": "Căn cứ pháp lý Việt Nam 2027 & Lịch sử 2025–2026",
+    "rulesVatNote": "Hóa đơn GTGT: Từ 01/01/2027, chính sách giảm thuế GTGT xuống 8% (NQ 204/2025/QH15 & NĐ 174/2025/NĐ-CP, hiệu lực 01/07/2025–31/12/2026) đã hết hiệu lực và quay về mức chuẩn 10% (thiết yếu 5%) theo Luật Thuế GTGT 48/2024/QH15. Các ngành loại trừ (viễn thông, tài chính, ngân hàng, chứng khoán, bảo hiểm, bất động sản, kim loại, khai khoáng, hàng chịu thuế TTĐB, CNTT) luôn áp 10%. Chọn kỳ 2025–2026 để tra cứu hóa đơn giai đoạn trước.",
+    "rulesHkdNote": "Hộ kinh doanh (tách riêng với hóa đơn GTGT): Tỷ lệ theo Thông tư 40/2021/TT-BTC (1.5% / 4.5% / 7.0%; giảm 20% GTGT đã hết hạn 31/12/2026) chỉ minh họa một giao dịch chịu thuế toàn phần trước miễn giảm. Theo NĐ 141/2026/NĐ-CP & Luật 33/2026/QH16 (từ 01/01/2027): doanh thu ≤ 1 tỷ/năm miễn GTGT & TNCN; > 1–10 tỷ/năm được chọn TNCN theo tỷ lệ hoặc thu nhập ròng; > 10 tỷ/năm bắt buộc tính TNCN theo thu nhập.",
     "regionHeading": "Phạm vi áp dụng & Miễn trừ trách nhiệm",
     "regionNotice": "Thiết kế riêng cho hóa đơn GTGT và thuế Hộ kinh doanh tại Việt Nam (VN). Mọi tính toán chạy hoàn toàn ngoại tuyến trên máy, chỉ mang tính tham khảo và không thay thế tư vấn thuế, kế toán hoặc pháp lý chính thức. Vui lòng đối chiếu với Cơ quan thuế hoặc kế toán khi kê khai.",
     "share": "Chia sẻ",
@@ -1418,8 +1443,8 @@ const messages = {
     "latest": "Bạn đang dùng phiên bản mới nhất.",
     "updated": "Bản cập nhật sẽ có hiệu lực khi mở ứng dụng lần tới.",
     "updateFailed": "Không thể cập nhật. Hãy kiểm tra kết nối và thử lại.",
-    "summaryVatTemplate": "Hóa đơn GTGT VN ({rate}% · {dir})\nChưa VAT: {preTax}\nVAT ({rate}%): {vat}\nTổng thanh toán: {total}",
-    "summaryHkdTemplate": "Báo giá trước miễn giảm ({sector} · {pct}%)\nDoanh thu: {gross}\nGTGT ({vatPct}%): {vat}\nTNCN ({pitPct}%): {pit}\nTổng thuế: {totalTax}\nThực nhận: {net}"
+    "summaryVatTemplate": "Hóa đơn GTGT VN ({period} · {rate}% · {dir})\nChưa VAT: {preTax}\nVAT ({rate}%): {vat}\nTổng thanh toán: {total}",
+    "summaryHkdTemplate": "Báo giá trước miễn giảm ({period} · {sector} · {pct}%)\nDoanh thu: {gross}\nGTGT ({vatPct}%): {vat}\nTNCN ({pitPct}%): {pit}\nTổng thuế: {totalTax}\nThực nhận: {net}"
   }
 };
 
@@ -7344,7 +7369,7 @@ function mountCalculatorWorkbench(config) {
   const descriptor = Object.freeze({
   "schemaVersion": "1.0.0",
   "id": "vn-vat-invoice",
-  "revision": "1.0.0",
+  "revision": "1.1.0",
   "mode": "production",
   "templates": [
     "A",
@@ -7355,24 +7380,25 @@ function mountCalculatorWorkbench(config) {
   "LAW_META": {
     "region": "VN",
     "jurisdiction": "VN-National",
-    "taxYear": 2026,
-    "effectiveFrom": "2025-07-01",
-    "effectiveTo": "2026-12-31",
-    "reviewDue": "2026-12-31",
-    "authority": "Quốc hội · 204/2025/QH15",
-    "officialUrl": "https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-204-2025-qh15-ve-giam-thue-gia-tri-gia-tang-119250628082120511.htm",
-    "checkedAt": "2026-12-29",
+    "taxYear": 2027,
+    "effectiveFrom": "2027-01-01",
+    "effectiveTo": "2027-12-31",
+    "reviewDue": "2027-12-31",
+    "authority": "Quốc hội · 48/2024/QH15 & 33/2026/QH16",
+    "officialUrl": "https://xaydungchinhsach.chinhphu.vn/nghi-dinh-so-141-2026-nd-cp-quy-dinh-moi-ve-chinh-sach-thue-doi-voi-ho-kinh-doanh-doanh-nghiep-119260430091642895.htm",
+    "checkedAt": "2027-01-01",
     "timeZone": "Asia/Ho_Chi_Minh",
     "sources": [
-      "Resolution 204/2025/QH15 & Decree 174/2025/ND-CP (8% VAT relief 2025-07-01..2026-12-31)",
-      "Circular 40/2021/TT-BTC (Household Business flat VAT + PIT rates)",
-      "Decree 141/2026/ND-CP (1,000,000,000 VND annual exemption threshold from 2026)"
+      "Law on VAT 48/2024/QH15 (10% standard / 5% essential VAT in force from 2027-01-01)",
+      "Resolution 204/2025/QH15 & Decree 174/2025/ND-CP (historical 8% VAT & 20% HKD VAT relief, 2025-07-01..2026-12-31, expired)",
+      "Circular 40/2021/TT-BTC (Household Business flat VAT + PIT rates: 1.5% / 4.5% / 7.0%)",
+      "Decree 141/2026/ND-CP & Law 33/2026/QH16 (1B VND annual VAT/PIT exemption; 2027 1B-10B VND PIT method choice)"
     ],
     "exclusions": [
-      "Excludes special consumption tax, natural resources tax, and excluded 10%-only sectors when 8% is selected"
+      "Excludes special consumption tax, natural resources tax, and 10%-only excluded sectors (telecom, finance, banking, securities, insurance, real estate, metals/mining, IT) from historical 8% relief"
     ],
     "assumptions": [
-      "Single-transaction quote before personal deductions; annual exemption evaluated separately"
+      "Single-transaction quote before personal deductions; annual 1B VND exemption and 2027 10B VND net-income PIT threshold evaluated separately"
     ]
   },
   "ruleSets": [
@@ -7381,6 +7407,12 @@ function mountCalculatorWorkbench(config) {
       "from": "2025-07-01",
       "toExclusive": "2027-01-01",
       "paramsRef": "vn2026"
+    },
+    {
+      "id": "vn-2027",
+      "from": "2027-01-01",
+      "toExclusive": "2028-01-01",
+      "paramsRef": "vn2027"
     }
   ],
   "format": {
@@ -7420,7 +7452,7 @@ function mountCalculatorWorkbench(config) {
         "8",
         "10"
       ],
-      "default": "8",
+      "default": "10",
       "privacy": "public",
       "required": true
     },
@@ -7468,12 +7500,12 @@ function mountCalculatorWorkbench(config) {
   ],
   "presets": [
     {
-      "id": "vat-8pct-10m",
+      "id": "vat-10pct-10m",
       "kind": "synthetic",
       "values": {
         "mode": "vat",
         "amount": "10000000",
-        "vatRate": "8",
+        "vatRate": "10",
         "vatDir": "excl",
         "hkdSector": "goods",
         "hkdDir": "gross",
@@ -7486,11 +7518,11 @@ function mountCalculatorWorkbench(config) {
       "values": {
         "mode": "hkd",
         "amount": "50000000",
-        "vatRate": "8",
+        "vatRate": "10",
         "vatDir": "excl",
         "hkdSector": "service",
         "hkdDir": "net",
-        "hkdRelief": true
+        "hkdRelief": false
       }
     }
   ],
@@ -7530,6 +7562,45 @@ function mountCalculatorWorkbench(config) {
       "maxInputVnd": "1000000000000",
       "threshold2025": "100000000",
       "threshold2026": "1000000000",
+      "pitChoiceCap2027": "10000000000",
+      "solverMaxGross": "1200000000000"
+    },
+    "vn2027": {
+      "vatRates": {
+        "5": {
+          "pct": "5",
+          "grossDiv": "105"
+        },
+        "8": {
+          "pct": "8",
+          "grossDiv": "108"
+        },
+        "10": {
+          "pct": "10",
+          "grossDiv": "110"
+        }
+      },
+      "hkdSectors": {
+        "goods": {
+          "vatBasePermille": "10",
+          "vatReliefPermille": "10",
+          "pitPermille": "5"
+        },
+        "prod": {
+          "vatBasePermille": "30",
+          "vatReliefPermille": "30",
+          "pitPermille": "15"
+        },
+        "service": {
+          "vatBasePermille": "50",
+          "vatReliefPermille": "50",
+          "pitPermille": "20"
+        }
+      },
+      "maxInputVnd": "1000000000000",
+      "threshold2025": "100000000",
+      "threshold2026": "1000000000",
+      "pitChoiceCap2027": "10000000000",
       "solverMaxGross": "1200000000000"
     }
   },
@@ -7847,6 +7918,14 @@ function mountCalculatorWorkbench(config) {
         "$n.hkdGross",
         "$p.threshold2025"
       ]
+    },
+    {
+      "id": "above2027PitChoiceCapMonthly",
+      "op": "logic.gt",
+      "args": [
+        "$n.hkdAnnualized",
+        "$p.pitChoiceCap2027"
+      ]
     }
   ],
   "outputs": [
@@ -7909,6 +7988,11 @@ function mountCalculatorWorkbench(config) {
       "id": "below2025ThresholdDirect",
       "ref": "$n.below2025ThresholdDirect",
       "type": "boolean"
+    },
+    {
+      "id": "above2027PitChoiceCapMonthly",
+      "ref": "$n.above2027PitChoiceCapMonthly",
+      "type": "boolean"
     }
   ],
   "layout": {
@@ -7956,7 +8040,11 @@ function mountCalculatorWorkbench(config) {
       "VN-VAT-INCL-8PCT-100K-CONSERVATION",
       "VN-HKD-SERVICE-RELIEF-GROSS-50M",
       "VN-HKD-SERVICE-NET-REVERSE-1000",
-      "VN-HKD-THRESHOLD-2026-BOUNDARY"
+      "VN-HKD-THRESHOLD-2026-BOUNDARY",
+      "VN-VAT-2027-EXCL-10PCT-10M",
+      "VN-VAT-2027-INCL-10PCT-100K-CONSERVATION",
+      "VN-HKD-2027-RELIEF-EXPIRED-SERVICE-50M",
+      "VN-HKD-2027-PIT-CHOICE-10B-BOUNDARY"
     ]
   },
   "acceptance": {
@@ -7994,7 +8082,12 @@ if (!CK || !DESCRIPTOR) {
 }
 
 const kitEngine = CK.createCalculatorEngine(DESCRIPTOR);
-const VN_PARAMS = DESCRIPTOR.params.vn2026;
+const VN_PARAMS = DESCRIPTOR.params.vn2027 || DESCRIPTOR.params.vn2026;
+
+const TAX_PERIODS = Object.freeze({
+  '2027': '2027-01-01',
+  '2026': '2026-12-31'
+});
 
 // Annual review is a maintenance checkpoint, not a statutory sunset (R130/R196).
 const LAW_META = Object.freeze({
@@ -8012,7 +8105,8 @@ function needsLawReview(now = new Date()) {
 }
 
 // Derived 100% from DESCRIPTOR (zero hand-duplicated rate literals).
-const PREFERRED_VAT_ORDER = [8, 10, 5];
+// 2027 default order puts 10% standard VAT first (8% temporary relief expired 2026-12-31).
+const PREFERRED_VAT_ORDER = [10, 5, 8];
 const VAT_RATES = Object.freeze([
   ...PREFERRED_VAT_ORDER.filter(r => Object.hasOwn(VN_PARAMS.vatRates, String(r))),
   ...Object.keys(VN_PARAMS.vatRates)
@@ -8023,6 +8117,7 @@ const VAT_RATES = Object.freeze([
 const MAX_VND = Number(VN_PARAMS.maxInputVnd);
 const THRESHOLD_2025_VND = Number(VN_PARAMS.threshold2025);
 const THRESHOLD_2026_VND = Number(VN_PARAMS.threshold2026);
+const THRESHOLD_2027_PIT_CHOICE_VND = Number(VN_PARAMS.pitChoiceCap2027 || '10000000000');
 
 const HKD_SECTORS = Object.freeze(
   Object.fromEntries(
@@ -8035,6 +8130,13 @@ const HKD_SECTORS = Object.freeze(
     ])
   )
 );
+
+function resolveParamsForPeriod(periodOrDate = '2027') {
+  if (periodOrDate === '2026' || (typeof periodOrDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(periodOrDate) && periodOrDate < '2027-01-01')) {
+    return DESCRIPTOR.params.vn2026;
+  }
+  return DESCRIPTOR.params.vn2027 || DESCRIPTOR.params.vn2026;
+}
 
 function parseAmountMinorStrict(raw) {
   if (typeof raw === 'number' && !Number.isFinite(raw)) {
@@ -8073,29 +8175,37 @@ function clampAmount(val, fallback = 10_000_000) {
 }
 
 function normalizeConfig(input = {}) {
+  const period = input.period === '2026' ? '2026' : '2027';
   const mode = input.mode === 'hkd' ? 'hkd' : 'vat';
   const amount = clampAmount(input.amount, 10_000_000);
-  const vatRate = VAT_RATES.includes(Number(input.vatRate)) ? Number(input.vatRate) : VAT_RATES[0];
+  const rawRate = Number(input.vatRate);
+  let vatRate = VAT_RATES.includes(rawRate) ? rawRate : VAT_RATES[0];
+  if (period === '2027' && vatRate === 8) vatRate = 10;
   const vatDir = input.vatDir === 'incl' ? 'incl' : 'excl';
   const hkdSector = Object.hasOwn(HKD_SECTORS, input.hkdSector) ? input.hkdSector : 'goods';
   const hkdDir = input.hkdDir === 'net' ? 'net' : 'gross';
-  const hkdRelief = Boolean(input.hkdRelief);
-  return { mode, amount, vatRate, vatDir, hkdSector, hkdDir, hkdRelief };
+  const hkdRelief = period === '2026' ? Boolean(input.hkdRelief) : false;
+  return { period, mode, amount, vatRate, vatDir, hkdSector, hkdDir, hkdRelief };
 }
 
-function getHkdRates(sectorInput = 'goods', applyRelief = false) {
+function getHkdRates(sectorInput = 'goods', applyRelief = false, periodOrDate = '2027') {
   const sector = Object.hasOwn(HKD_SECTORS, sectorInput) ? sectorInput : 'goods';
-  const sectorParams = VN_PARAMS.hkdSectors[sector];
-  const vatPermille = Number(applyRelief ? sectorParams.vatReliefPermille : sectorParams.vatBasePermille);
+  const activeParams = resolveParamsForPeriod(periodOrDate);
+  const sectorParams = activeParams.hkdSectors[sector];
+  const basePermille = Number(sectorParams.vatBasePermille);
+  const reliefPermille = Number(sectorParams.vatReliefPermille);
+  const effectiveRelief = Boolean(applyRelief) && reliefPermille !== basePermille;
+  const vatPermille = applyRelief ? reliefPermille : basePermille;
   const pitPermille = Number(sectorParams.pitPermille);
   const vatPct = +(vatPermille / 10).toFixed(2);
   const pitPct = +(pitPermille / 10).toFixed(2);
   const totalPct = +((vatPermille + pitPermille) / 10).toFixed(2);
-  return { sector, applyRelief: Boolean(applyRelief), vatPct, pitPct, totalPct };
+  return { sector, applyRelief: effectiveRelief, vatPct, pitPct, totalPct };
 }
 
 function evaluateStrictRaw(rawInput = {}, now = new Date()) {
-  const dateCtx = CK.resolveUiEvaluationDate(DESCRIPTOR, rawInput.evaluationDate, now);
+  const explicitDate = rawInput.evaluationDate ?? (rawInput.period ? TAX_PERIODS[rawInput.period] : undefined);
+  const dateCtx = CK.resolveUiEvaluationDate(DESCRIPTOR, explicitDate, now);
   if (dateCtx.status === 'notApplicable') {
     return {
       evalRes: {
@@ -8133,7 +8243,7 @@ function projectSnapshotToLegacyShape(cfg, snapshot, dateCtx) {
   const out = snapshot.outputs;
   const vTotal = CK.toSafeIntegerOrThrow(out.vatTotal);
   const vTax = CK.toSafeIntegerOrThrow(out.vatTax);
-  const rates = getHkdRates(cfg.hkdSector, cfg.hkdRelief);
+  const rates = getHkdRates(cfg.hkdSector, cfg.hkdRelief, snapshot.evaluationDate);
   return {
     config: cfg,
     status: 'ok',
@@ -8159,16 +8269,21 @@ function projectSnapshotToLegacyShape(cfg, snapshot, dateCtx) {
       annualized: CK.toSafeIntegerOrThrow(out.hkdAnnualized),
       below2026ThresholdMonthly: Boolean(out.below2026ThresholdMonthly),
       below2026ThresholdDirect: Boolean(out.below2026ThresholdDirect),
-      below2025ThresholdDirect: Boolean(out.below2025ThresholdDirect)
+      below2025ThresholdDirect: Boolean(out.below2025ThresholdDirect),
+      above2027PitChoiceCapMonthly: Boolean(out.above2027PitChoiceCapMonthly)
     }
   };
 }
 
-function calculateVat(amountInput, rateInput = 8, dir = 'excl', options = {}) {
+function calculateVat(amountInput, rateInput = 10, dir = 'excl', options = {}) {
   const amount = clampAmount(amountInput, 0);
   const ratePct = VAT_RATES.includes(Number(rateInput)) ? Number(rateInput) : VAT_RATES[0];
   const direction = dir === 'incl' ? 'incl' : 'excl';
+  const defaultDate = ratePct === 8 ? TAX_PERIODS['2026'] : DESCRIPTOR.LAW_META.effectiveFrom;
+  const evalDate = options.evaluationDate ?? defaultDate;
+  const period = evalDate < '2027-01-01' ? '2026' : '2027';
   const { evalRes, dateCtx } = evaluateStrictRaw({
+    period,
     mode: 'vat',
     amount: String(amount),
     vatRate: String(ratePct),
@@ -8176,7 +8291,7 @@ function calculateVat(amountInput, rateInput = 8, dir = 'excl', options = {}) {
     hkdSector: 'goods',
     hkdDir: 'gross',
     hkdRelief: false,
-    evaluationDate: options.evaluationDate ?? DESCRIPTOR.LAW_META.effectiveFrom
+    evaluationDate: evalDate
   }, options.now);
   if (!evalRes.actionsAllowed || !evalRes.snapshot) {
     return {
@@ -8193,7 +8308,7 @@ function calculateVat(amountInput, rateInput = 8, dir = 'excl', options = {}) {
     };
   }
   return projectSnapshotToLegacyShape(
-    { mode: 'vat', amount, vatRate: ratePct, vatDir: direction, hkdSector: 'goods', hkdDir: 'gross', hkdRelief: false },
+    { period, mode: 'vat', amount, vatRate: ratePct, vatDir: direction, hkdSector: 'goods', hkdDir: 'gross', hkdRelief: false },
     evalRes.snapshot,
     dateCtx
   ).vat;
@@ -8201,17 +8316,20 @@ function calculateVat(amountInput, rateInput = 8, dir = 'excl', options = {}) {
 
 function calculateHkd(amountInput, sectorInput = 'goods', dir = 'gross', applyRelief = false, options = {}) {
   const amount = clampAmount(amountInput, 0);
-  const rates = getHkdRates(sectorInput, applyRelief);
+  const evalDate = options.evaluationDate ?? DESCRIPTOR.LAW_META.effectiveFrom;
+  const period = evalDate < '2027-01-01' ? '2026' : '2027';
+  const rates = getHkdRates(sectorInput, applyRelief, evalDate);
   const direction = dir === 'net' ? 'net' : 'gross';
   const { evalRes, dateCtx } = evaluateStrictRaw({
+    period,
     mode: 'hkd',
     amount: String(amount),
     vatRate: String(VAT_RATES[0]),
     vatDir: 'excl',
     hkdSector: rates.sector,
     hkdDir: direction,
-    hkdRelief: rates.applyRelief,
-    evaluationDate: options.evaluationDate ?? DESCRIPTOR.LAW_META.effectiveFrom
+    hkdRelief: Boolean(applyRelief),
+    evaluationDate: evalDate
   }, options.now);
   if (!evalRes.actionsAllowed || !evalRes.snapshot) {
     return {
@@ -8229,11 +8347,12 @@ function calculateHkd(amountInput, sectorInput = 'goods', dir = 'gross', applyRe
       annualized: null,
       below2026ThresholdMonthly: null,
       below2026ThresholdDirect: null,
-      below2025ThresholdDirect: null
+      below2025ThresholdDirect: null,
+      above2027PitChoiceCapMonthly: null
     };
   }
   return projectSnapshotToLegacyShape(
-    { mode: 'hkd', amount, vatRate: VAT_RATES[0], vatDir: 'excl', hkdSector: rates.sector, hkdDir: direction, hkdRelief: rates.applyRelief },
+    { period, mode: 'hkd', amount, vatRate: VAT_RATES[0], vatDir: 'excl', hkdSector: rates.sector, hkdDir: direction, hkdRelief: Boolean(applyRelief) },
     evalRes.snapshot,
     dateCtx
   ).hkd;
@@ -8241,11 +8360,11 @@ function calculateHkd(amountInput, sectorInput = 'goods', dir = 'gross', applyRe
 
 function evaluateCalculation(input = {}, options = {}) {
   const cfg = normalizeConfig(input);
-  const hasExplicitDateOrClock = input?.evaluationDate !== undefined || options.evaluationDate !== undefined || options.now !== undefined;
+  const explicitEvalDate = input?.evaluationDate ?? options.evaluationDate ?? TAX_PERIODS[cfg.period];
   const { evalRes, dateCtx } = evaluateStrictRaw({
     ...cfg,
     amount: String(cfg.amount),
-    evaluationDate: input?.evaluationDate ?? options.evaluationDate ?? (hasExplicitDateOrClock ? undefined : DESCRIPTOR.LAW_META.effectiveFrom)
+    evaluationDate: explicitEvalDate
   }, options.now);
   if (!evalRes.actionsAllowed || !evalRes.snapshot) {
     return {
@@ -8265,11 +8384,13 @@ function evaluateCalculation(input = {}, options = {}) {
 if (typeof module !== 'undefined') {
   module.exports = {
     LAW_META,
+    TAX_PERIODS,
     needsLawReview,
     VAT_RATES,
     HKD_SECTORS,
     THRESHOLD_2025_VND,
     THRESHOLD_2026_VND,
+    THRESHOLD_2027_PIT_CHOICE_VND,
     MAX_VND,
     parseAmountMinorStrict,
     clampAmount,
@@ -8311,9 +8432,10 @@ const closeCopyFallbackBtn = el('closeCopyFallbackBtn');
 
 const DEFAULT_V2_STATE = Object.freeze({
   schemaVersion: 2,
+  period: '2027',
   mode: 'vat',
   amount: '10000000',
-  vatRate: 8,
+  vatRate: 10,
   vatDir: 'excl',
   hkdSector: 'goods',
   hkdDir: 'gross',
@@ -8323,6 +8445,7 @@ const DEFAULT_V2_STATE = Object.freeze({
 // P1-02B: Both validateV2 and v2ToConfig use the exact same strict parser `parseAmountMinorStrict`!
 function isValidV2State(s) {
   if (!s || typeof s !== 'object' || s.schemaVersion !== 2) return false;
+  if (s.period !== undefined && s.period !== '2027' && s.period !== '2026') return false;
   if (s.mode !== 'vat' && s.mode !== 'hkd') return false;
   if (!VAT_RATES.includes(Number(s.vatRate))) return false;
   if (s.vatDir !== 'excl' && s.vatDir !== 'incl') return false;
@@ -8335,6 +8458,7 @@ function isValidV2State(s) {
 function v2ToConfig(v2) {
   const amtCheck = parseAmountMinorStrict(v2?.amount);
   return normalizeConfig({
+    period: v2?.period,
     mode: v2?.mode,
     amount: amtCheck.ok ? amtCheck.value : Number(DEFAULT_V2_STATE.amount),
     vatRate: Number(v2?.vatRate),
@@ -8348,6 +8472,7 @@ function v2ToConfig(v2) {
 function configToV2(cfg) {
   return {
     schemaVersion: 2,
+    period: cfg.period === '2026' ? '2026' : '2027',
     mode: cfg.mode,
     amount: String(cfg.amount),
     vatRate: cfg.vatRate,
@@ -8795,7 +8920,11 @@ function render() {
   for (const btn of document.querySelectorAll('[data-mode]')) {
     btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.mode));
   }
+  for (const btn of document.querySelectorAll('[data-period]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.period === state.period));
+  }
 
+  const isHistorical = state.period === '2026';
   const isHkd = state.mode === 'hkd';
   el('vatGroup').hidden = isHkd;
   el('hkdGroup').hidden = !isHkd;
@@ -8824,16 +8953,23 @@ function render() {
     btn.setAttribute('aria-pressed', String(btn.dataset.sector === state.hkdSector));
   }
 
-  const goodsRates = getHkdRates('goods', state.hkdRelief);
-  const prodRates = getHkdRates('prod', state.hkdRelief);
-  const servRates = getHkdRates('service', state.hkdRelief);
+  const effectiveRelief = isHistorical && state.hkdRelief;
+  const goodsRates = getHkdRates('goods', effectiveRelief, state.period);
+  const prodRates = getHkdRates('prod', effectiveRelief, state.period);
+  const servRates = getHkdRates('service', effectiveRelief, state.period);
   el('sectorRateGoods').textContent = goodsRates.totalPct.toFixed(1) + '%';
   el('sectorRateProd').textContent = prodRates.totalPct.toFixed(1) + '%';
   el('sectorRateService').textContent = servRates.totalPct.toFixed(1) + '%';
-  el('sectorSubGoods').textContent = state.hkdRelief ? t.sectorGoodsRelief : t.sectorGoodsSub;
-  el('sectorSubProd').textContent = state.hkdRelief ? t.sectorProdRelief : t.sectorProdSub;
-  el('sectorSubService').textContent = state.hkdRelief ? t.sectorServiceRelief : t.sectorServiceSub;
-  el('hkdReliefBtn').setAttribute('aria-pressed', String(state.hkdRelief));
+  el('sectorSubGoods').textContent = effectiveRelief ? t.sectorGoodsRelief : t.sectorGoodsSub;
+  el('sectorSubProd').textContent = effectiveRelief ? t.sectorProdRelief : t.sectorProdSub;
+  el('sectorSubService').textContent = effectiveRelief ? t.sectorServiceRelief : t.sectorServiceSub;
+  const reliefBtn = el('hkdReliefBtn');
+  reliefBtn.disabled = !isHistorical;
+  reliefBtn.setAttribute('aria-pressed', String(effectiveRelief));
+  const reliefSpan = reliefBtn.querySelector('span');
+  if (reliefSpan) {
+    reliefSpan.textContent = isHistorical ? t.hkdReliefLabel : t.hkdReliefExpiredLabel;
+  }
 
   // Evaluate rawAmount strictly via CalculatorKit — NEVER bypass rawAmount!
   const domOk = isAmountInputDomValid();
@@ -8850,7 +8986,8 @@ function render() {
     return;
   }
 
-  const strictCheck = evaluateStrictRaw({ ...state, amount: String(parsedAmt.value) });
+  const evalDateForPeriod = isHistorical ? TAX_PERIODS['2026'] : undefined;
+  const strictCheck = evaluateStrictRaw({ ...state, amount: String(parsedAmt.value), evaluationDate: evalDateForPeriod });
   if (!strictCheck.evalRes.actionsAllowed || !strictCheck.evalRes.snapshot) {
     lastEval = null;
     const msg = strictCheck.evalRes.status === 'notApplicable' ? t.dateNotApplicableHint : t.amountInvalidHint;
@@ -8866,11 +9003,17 @@ function render() {
   setRetractedUi(false);
 
   el('traceRuleVal').textContent = evalRes.snapshot.ruleSetId + ' · ' + evalRes.snapshot.evaluationDate;
+  const statusPill = el('statusPill');
+  statusPill.classList.toggle('is-historical', isHistorical);
 
   if (!isHkd) {
     const v = evalRes.vat;
     el('heroLabel').textContent = v.direction === 'excl' ? t.heroVatExcl : t.heroVatIncl;
-    el('statusPill').textContent = v.ratePct === 8 ? t.pillVat8 : v.ratePct === 10 ? t.pillVat10 : t.pillVat5;
+    statusPill.textContent = v.ratePct === 8
+      ? t.pillVat8
+      : v.ratePct === 10
+        ? (isHistorical ? t.pillVat10Hist : t.pillVat10)
+        : t.pillVat5;
     el('heroOutput').textContent = formatVnd(v.direction === 'excl' ? v.total : v.preTax);
     el('heroSub').textContent = t.heroSubVat
       .replaceAll('{rate}', String(v.ratePct))
@@ -8916,8 +9059,10 @@ function render() {
 
     const hint = el('thresholdHint');
     const annualStr = formatVnd(h.annualized);
-    hint.textContent = (h.below2026ThresholdMonthly ? t.thresholdUnder : t.thresholdOver)
-      .replaceAll('{annual}', annualStr);
+    const tpl = h.below2026ThresholdMonthly
+      ? t.thresholdUnder
+      : (h.above2027PitChoiceCapMonthly ? t.thresholdOver10B : t.thresholdOver);
+    hint.textContent = tpl.replaceAll('{annual}', annualStr);
     hint.classList.toggle('is-over', !h.below2026ThresholdMonthly);
 
     el('traceFormulaVal').textContent = h.direction === 'gross'
@@ -8935,9 +9080,11 @@ function render() {
 }
 
 function buildSummaryText(evalRes, t) {
+  const periodLabel = state.period === '2026' ? '2025–2026' : '2027';
   if (state.mode === 'vat') {
     const v = evalRes.vat;
     return t.summaryVatTemplate
+      .replaceAll('{period}', periodLabel)
       .replaceAll('{rate}', String(v.ratePct))
       .replaceAll('{dir}', v.direction === 'excl' ? t.dirVatExcl : t.dirVatIncl)
       .replaceAll('{preTax}', formatVnd(v.preTax))
@@ -8946,6 +9093,7 @@ function buildSummaryText(evalRes, t) {
   }
   const h = evalRes.hkd;
   return t.summaryHkdTemplate
+    .replaceAll('{period}', periodLabel)
     .replaceAll('{sector}', sectorName(h.sector, t))
     .replaceAll('{pct}', String(h.totalPct))
     .replaceAll('{gross}', formatVnd(h.gross))
@@ -8981,6 +9129,18 @@ for (const btn of document.querySelectorAll('[data-mode]')) {
   btn.onclick = () => applyUserMutation({ nextOptions: { mode: btn.dataset.mode } });
 }
 
+for (const btn of document.querySelectorAll('[data-period]')) {
+  btn.onclick = () => {
+    const nextPeriod = btn.dataset.period === '2026' ? '2026' : '2027';
+    const nextOpts = { period: nextPeriod };
+    if (nextPeriod === '2027') {
+      if (state.vatRate === 8) nextOpts.vatRate = 10;
+      nextOpts.hkdRelief = false;
+    }
+    applyUserMutation({ nextOptions: nextOpts });
+  };
+}
+
 for (const btn of document.querySelectorAll('[data-dir]')) {
   btn.onclick = () => {
     const pick = btn.dataset.dir;
@@ -8993,14 +9153,24 @@ for (const btn of document.querySelectorAll('[data-dir]')) {
 }
 
 for (const btn of document.querySelectorAll('[data-vat]')) {
-  btn.onclick = () => applyUserMutation({ nextOptions: { vatRate: Number(btn.dataset.vat) } });
+  btn.onclick = () => {
+    const rate = Number(btn.dataset.vat);
+    const nextOpts = { vatRate: rate };
+    if (rate === 8 && state.period !== '2026') {
+      nextOpts.period = '2026';
+    }
+    applyUserMutation({ nextOptions: nextOpts });
+  };
 }
 
 for (const btn of document.querySelectorAll('[data-sector]')) {
   btn.onclick = () => applyUserMutation({ nextOptions: { hkdSector: btn.dataset.sector } });
 }
 
-el('hkdReliefBtn').onclick = () => applyUserMutation({ nextOptions: { hkdRelief: !state.hkdRelief } });
+el('hkdReliefBtn').onclick = () => {
+  if (state.period !== '2026') return;
+  applyUserMutation({ nextOptions: { hkdRelief: !state.hkdRelief } });
+};
 
 amountDownBtn.onclick = () => {
   const parsed = parseAmountMinorStrict(rawAmount);

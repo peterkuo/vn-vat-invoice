@@ -7,6 +7,7 @@
       "kind": "normal",
       "origin": "independent-hand-calculation",
       "ruleVersion": "vn-2025h2-2026",
+      "evaluationDate": "2026-12-31",
       "sourceRefs": [
         "Resolution-204/2025/QH15"
       ],
@@ -25,6 +26,7 @@
         "vatTotal": "10800000"
       },
       "derivation": [
+        "Historical 2025-07-01..2026-12-31 8% VAT relief (Resolution 204/2025/QH15)",
         "preTax = 10,000,000 VND",
         "vat = round_half_up(10,000,000 * 8 / 100) = 800,000 VND",
         "total = 10,000,000 + 800,000 = 10,800,000 VND"
@@ -35,6 +37,7 @@
       "kind": "boundary",
       "origin": "historical-regression",
       "ruleVersion": "vn-2025h2-2026",
+      "evaluationDate": "2026-12-31",
       "sourceRefs": [
         "vn-vat-invoice/tools/regression.test.mjs"
       ],
@@ -62,6 +65,7 @@
       "kind": "normal",
       "origin": "independent-hand-calculation",
       "ruleVersion": "vn-2025h2-2026",
+      "evaluationDate": "2026-12-31",
       "sourceRefs": [
         "Decree-174/2025/ND-CP"
       ],
@@ -90,6 +94,7 @@
       "kind": "normal",
       "origin": "independent-hand-calculation",
       "ruleVersion": "vn-2025h2-2026",
+      "evaluationDate": "2026-12-31",
       "sourceRefs": [
         "Circular-40/2021/TT-BTC",
         "Decree-174/2025/ND-CP"
@@ -113,7 +118,7 @@
         "below2026ThresholdMonthly": true
       },
       "derivation": [
-        "Service base VAT = 5.0%, with 20% relief -> 4.0% (40 permille); PIT = 2.0% (20 permille)",
+        "Historical 2025-07-01..2026-12-31: Service base VAT = 5.0%, with 20% relief -> 4.0% (40 permille); PIT = 2.0% (20 permille)",
         "hkdVat = 50,000,000 * 40 / 1000 = 2,000,000 VND",
         "hkdPit = 50,000,000 * 20 / 1000 = 1,000,000 VND",
         "hkdNet = 50,000,000 - 3,000,000 = 47,000,000 VND",
@@ -125,6 +130,7 @@
       "kind": "inverse",
       "origin": "independent-hand-calculation",
       "ruleVersion": "vn-2025h2-2026",
+      "evaluationDate": "2026-12-31",
       "sourceRefs": [
         "Circular-40/2021/TT-BTC"
       ],
@@ -155,6 +161,7 @@
       "kind": "boundary",
       "origin": "historical-regression",
       "ruleVersion": "vn-2025h2-2026",
+      "evaluationDate": "2026-12-31",
       "sourceRefs": [
         "Decree-141/2026/ND-CP",
         "vn-vat-invoice/tools/regression.test.mjs"
@@ -175,6 +182,129 @@
       "derivation": [
         "gross = 1,000,000,000 VND <= 1,000,000,000 (2026 threshold: true)",
         "gross = 1,000,000,000 VND > 100,000,000 (2025 threshold: false)"
+      ]
+    },
+    {
+      "id": "VN-VAT-2027-EXCL-10PCT-10M",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "vn-2027",
+      "evaluationDate": "2027-01-01",
+      "sourceRefs": [
+        "Law-on-VAT-48/2024/QH15",
+        "Resolution-204/2025/QH15-expired-2026-12-31"
+      ],
+      "input": {
+        "mode": "vat",
+        "amount": "10000000",
+        "vatRate": "10",
+        "vatDir": "excl",
+        "hkdSector": "goods",
+        "hkdDir": "gross",
+        "hkdRelief": false
+      },
+      "expected": {
+        "vatPreTax": "10000000",
+        "vatTax": "1000000",
+        "vatTotal": "11000000"
+      },
+      "derivation": [
+        "From 2027-01-01 standard VAT reverts to 10% under Law 48/2024/QH15",
+        "vat = round_half_up(10,000,000 * 10 / 100) = 1,000,000 VND",
+        "total = 10,000,000 + 1,000,000 = 11,000,000 VND"
+      ]
+    },
+    {
+      "id": "VN-VAT-2027-INCL-10PCT-100K-CONSERVATION",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "vn-2027",
+      "evaluationDate": "2027-01-01",
+      "sourceRefs": [
+        "Law-on-VAT-48/2024/QH15"
+      ],
+      "input": {
+        "mode": "vat",
+        "amount": "100000",
+        "vatRate": "10",
+        "vatDir": "incl",
+        "hkdSector": "goods",
+        "hkdDir": "gross",
+        "hkdRelief": false
+      },
+      "expected": {
+        "vatPreTax": "90909",
+        "vatTax": "9091",
+        "vatTotal": "100000"
+      },
+      "derivation": [
+        "100,000 * 100 / 110 = 90,909.0909... -> round_half_up = 90,909 VND",
+        "vat = 100,000 - 90,909 = 9,091 VND",
+        "check: 90,909 + 9,091 === 100,000 VND"
+      ]
+    },
+    {
+      "id": "VN-HKD-2027-RELIEF-EXPIRED-SERVICE-50M",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "vn-2027",
+      "evaluationDate": "2027-01-01",
+      "sourceRefs": [
+        "Circular-40/2021/TT-BTC",
+        "Decree-174/2025/ND-CP-expired-2026-12-31"
+      ],
+      "input": {
+        "mode": "hkd",
+        "amount": "50000000",
+        "vatRate": "10",
+        "vatDir": "excl",
+        "hkdSector": "service",
+        "hkdDir": "gross",
+        "hkdRelief": true
+      },
+      "expected": {
+        "hkdGross": "50000000",
+        "hkdVat": "2500000",
+        "hkdPit": "1000000",
+        "hkdTotalTax": "3500000",
+        "hkdNet": "46500000",
+        "hkdAnnualized": "600000000",
+        "below2026ThresholdMonthly": true,
+        "above2027PitChoiceCapMonthly": false
+      },
+      "derivation": [
+        "On 2027-01-01 Decree 174/2025/ND-CP 20% VAT relief has expired, so service VAT stays at 5.0% (50 permille)",
+        "hkdVat = 50,000,000 * 50 / 1000 = 2,500,000 VND",
+        "hkdPit = 50,000,000 * 20 / 1000 = 1,000,000 VND",
+        "hkdNet = 50,000,000 - 3,500,000 = 46,500,000 VND"
+      ]
+    },
+    {
+      "id": "VN-HKD-2027-PIT-CHOICE-10B-BOUNDARY",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "vn-2027",
+      "evaluationDate": "2027-01-01",
+      "sourceRefs": [
+        "Law-33/2026/QH16"
+      ],
+      "input": {
+        "mode": "hkd",
+        "amount": "833333334",
+        "vatRate": "10",
+        "vatDir": "excl",
+        "hkdSector": "goods",
+        "hkdDir": "gross",
+        "hkdRelief": false
+      },
+      "expected": {
+        "hkdAnnualized": "10000000008",
+        "below2026ThresholdMonthly": false,
+        "above2027PitChoiceCapMonthly": true
+      },
+      "derivation": [
+        "monthly = 833,333,334 VND -> annualized = 10,000,000,008 VND > 10,000,000,000 VND",
+        "above2027PitChoiceCapMonthly = true (mandatory net-income PIT in 2027 under Law 33/2026/QH16)"
       ]
     }
   ],
@@ -220,12 +350,12 @@
     },
     "fields": {
       "amountField": {
-        "basis": "VN-VAT-FIELD-001: Invalid VND input retracts VAT total and recovers cleanly",
+        "basis": "VN-VAT-FIELD-001: Invalid VND input retracts 2027 10% VAT total and recovers cleanly",
         "field": "amount",
         "outputId": "vatTotal",
         "valid": [
           "10000000",
-          10800000
+          11000000
         ],
         "cases": [
           [
@@ -254,7 +384,7 @@
           ],
           [
             "10,000,000",
-            10800000
+            11000000
           ]
         ]
       }
@@ -307,6 +437,44 @@
             "amount": "1001"
           },
           1077
+        ]
+      },
+      "hkdReliefExpiryBoundary": {
+        "basis": "VN-HKD-RELIEF-EXPIRY-2027: Decree 174/2025 20% VAT relief expires after 2026-12-31",
+        "field": "evaluationDate",
+        "outputId": "hkdVat",
+        "before": [
+          {
+            "mode": "hkd",
+            "hkdSector": "service",
+            "hkdDir": "gross",
+            "hkdRelief": true,
+            "amount": "50000000",
+            "evaluationDate": "2026-12-31"
+          },
+          2000000
+        ],
+        "at": [
+          {
+            "mode": "hkd",
+            "hkdSector": "service",
+            "hkdDir": "gross",
+            "hkdRelief": true,
+            "amount": "50000000",
+            "evaluationDate": "2027-01-01"
+          },
+          2500000
+        ],
+        "after": [
+          {
+            "mode": "hkd",
+            "hkdSector": "service",
+            "hkdDir": "gross",
+            "hkdRelief": true,
+            "amount": "50000000",
+            "evaluationDate": "2027-01-02"
+          },
+          2500000
         ]
       }
     },

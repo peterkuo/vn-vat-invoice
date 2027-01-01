@@ -14,7 +14,12 @@ if (!CK || !DESCRIPTOR) {
 }
 
 const kitEngine = CK.createCalculatorEngine(DESCRIPTOR);
-const VN_PARAMS = DESCRIPTOR.params.vn2026;
+const VN_PARAMS = DESCRIPTOR.params.vn2027 || DESCRIPTOR.params.vn2026;
+
+const TAX_PERIODS = Object.freeze({
+  '2027': '2027-01-01',
+  '2026': '2026-12-31'
+});
 
 // Annual review is a maintenance checkpoint, not a statutory sunset (R130/R196).
 const LAW_META = Object.freeze({
@@ -32,7 +37,8 @@ function needsLawReview(now = new Date()) {
 }
 
 // Derived 100% from DESCRIPTOR (zero hand-duplicated rate literals).
-const PREFERRED_VAT_ORDER = [8, 10, 5];
+// 2027 default order puts 10% standard VAT first (8% temporary relief expired 2026-12-31).
+const PREFERRED_VAT_ORDER = [10, 5, 8];
 const VAT_RATES = Object.freeze([
   ...PREFERRED_VAT_ORDER.filter(r => Object.hasOwn(VN_PARAMS.vatRates, String(r))),
   ...Object.keys(VN_PARAMS.vatRates)
@@ -43,6 +49,7 @@ const VAT_RATES = Object.freeze([
 const MAX_VND = Number(VN_PARAMS.maxInputVnd);
 const THRESHOLD_2025_VND = Number(VN_PARAMS.threshold2025);
 const THRESHOLD_2026_VND = Number(VN_PARAMS.threshold2026);
+const THRESHOLD_2027_PIT_CHOICE_VND = Number(VN_PARAMS.pitChoiceCap2027 || '10000000000');
 
 const HKD_SECTORS = Object.freeze(
   Object.fromEntries(
@@ -55,6 +62,13 @@ const HKD_SECTORS = Object.freeze(
     ])
   )
 );
+
+function resolveParamsForPeriod(periodOrDate = '2027') {
+  if (periodOrDate === '2026' || (typeof periodOrDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(periodOrDate) && periodOrDate < '2027-01-01')) {
+    return DESCRIPTOR.params.vn2026;
+  }
+  return DESCRIPTOR.params.vn2027 || DESCRIPTOR.params.vn2026;
+}
 
 function parseAmountMinorStrict(raw) {
   if (typeof raw === 'number' && !Number.isFinite(raw)) {
@@ -93,29 +107,37 @@ function clampAmount(val, fallback = 10_000_000) {
 }
 
 function normalizeConfig(input = {}) {
+  const period = input.period === '2026' ? '2026' : '2027';
   const mode = input.mode === 'hkd' ? 'hkd' : 'vat';
   const amount = clampAmount(input.amount, 10_000_000);
-  const vatRate = VAT_RATES.includes(Number(input.vatRate)) ? Number(input.vatRate) : VAT_RATES[0];
+  const rawRate = Number(input.vatRate);
+  let vatRate = VAT_RATES.includes(rawRate) ? rawRate : VAT_RATES[0];
+  if (period === '2027' && vatRate === 8) vatRate = 10;
   const vatDir = input.vatDir === 'incl' ? 'incl' : 'excl';
   const hkdSector = Object.hasOwn(HKD_SECTORS, input.hkdSector) ? input.hkdSector : 'goods';
   const hkdDir = input.hkdDir === 'net' ? 'net' : 'gross';
-  const hkdRelief = Boolean(input.hkdRelief);
-  return { mode, amount, vatRate, vatDir, hkdSector, hkdDir, hkdRelief };
+  const hkdRelief = period === '2026' ? Boolean(input.hkdRelief) : false;
+  return { period, mode, amount, vatRate, vatDir, hkdSector, hkdDir, hkdRelief };
 }
 
-function getHkdRates(sectorInput = 'goods', applyRelief = false) {
+function getHkdRates(sectorInput = 'goods', applyRelief = false, periodOrDate = '2027') {
   const sector = Object.hasOwn(HKD_SECTORS, sectorInput) ? sectorInput : 'goods';
-  const sectorParams = VN_PARAMS.hkdSectors[sector];
-  const vatPermille = Number(applyRelief ? sectorParams.vatReliefPermille : sectorParams.vatBasePermille);
+  const activeParams = resolveParamsForPeriod(periodOrDate);
+  const sectorParams = activeParams.hkdSectors[sector];
+  const basePermille = Number(sectorParams.vatBasePermille);
+  const reliefPermille = Number(sectorParams.vatReliefPermille);
+  const effectiveRelief = Boolean(applyRelief) && reliefPermille !== basePermille;
+  const vatPermille = applyRelief ? reliefPermille : basePermille;
   const pitPermille = Number(sectorParams.pitPermille);
   const vatPct = +(vatPermille / 10).toFixed(2);
   const pitPct = +(pitPermille / 10).toFixed(2);
   const totalPct = +((vatPermille + pitPermille) / 10).toFixed(2);
-  return { sector, applyRelief: Boolean(applyRelief), vatPct, pitPct, totalPct };
+  return { sector, applyRelief: effectiveRelief, vatPct, pitPct, totalPct };
 }
 
 function evaluateStrictRaw(rawInput = {}, now = new Date()) {
-  const dateCtx = CK.resolveUiEvaluationDate(DESCRIPTOR, rawInput.evaluationDate, now);
+  const explicitDate = rawInput.evaluationDate ?? (rawInput.period ? TAX_PERIODS[rawInput.period] : undefined);
+  const dateCtx = CK.resolveUiEvaluationDate(DESCRIPTOR, explicitDate, now);
   if (dateCtx.status === 'notApplicable') {
     return {
       evalRes: {
@@ -153,7 +175,7 @@ function projectSnapshotToLegacyShape(cfg, snapshot, dateCtx) {
   const out = snapshot.outputs;
   const vTotal = CK.toSafeIntegerOrThrow(out.vatTotal);
   const vTax = CK.toSafeIntegerOrThrow(out.vatTax);
-  const rates = getHkdRates(cfg.hkdSector, cfg.hkdRelief);
+  const rates = getHkdRates(cfg.hkdSector, cfg.hkdRelief, snapshot.evaluationDate);
   return {
     config: cfg,
     status: 'ok',
@@ -179,16 +201,21 @@ function projectSnapshotToLegacyShape(cfg, snapshot, dateCtx) {
       annualized: CK.toSafeIntegerOrThrow(out.hkdAnnualized),
       below2026ThresholdMonthly: Boolean(out.below2026ThresholdMonthly),
       below2026ThresholdDirect: Boolean(out.below2026ThresholdDirect),
-      below2025ThresholdDirect: Boolean(out.below2025ThresholdDirect)
+      below2025ThresholdDirect: Boolean(out.below2025ThresholdDirect),
+      above2027PitChoiceCapMonthly: Boolean(out.above2027PitChoiceCapMonthly)
     }
   };
 }
 
-function calculateVat(amountInput, rateInput = 8, dir = 'excl', options = {}) {
+function calculateVat(amountInput, rateInput = 10, dir = 'excl', options = {}) {
   const amount = clampAmount(amountInput, 0);
   const ratePct = VAT_RATES.includes(Number(rateInput)) ? Number(rateInput) : VAT_RATES[0];
   const direction = dir === 'incl' ? 'incl' : 'excl';
+  const defaultDate = ratePct === 8 ? TAX_PERIODS['2026'] : DESCRIPTOR.LAW_META.effectiveFrom;
+  const evalDate = options.evaluationDate ?? defaultDate;
+  const period = evalDate < '2027-01-01' ? '2026' : '2027';
   const { evalRes, dateCtx } = evaluateStrictRaw({
+    period,
     mode: 'vat',
     amount: String(amount),
     vatRate: String(ratePct),
@@ -196,7 +223,7 @@ function calculateVat(amountInput, rateInput = 8, dir = 'excl', options = {}) {
     hkdSector: 'goods',
     hkdDir: 'gross',
     hkdRelief: false,
-    evaluationDate: options.evaluationDate ?? DESCRIPTOR.LAW_META.effectiveFrom
+    evaluationDate: evalDate
   }, options.now);
   if (!evalRes.actionsAllowed || !evalRes.snapshot) {
     return {
@@ -213,7 +240,7 @@ function calculateVat(amountInput, rateInput = 8, dir = 'excl', options = {}) {
     };
   }
   return projectSnapshotToLegacyShape(
-    { mode: 'vat', amount, vatRate: ratePct, vatDir: direction, hkdSector: 'goods', hkdDir: 'gross', hkdRelief: false },
+    { period, mode: 'vat', amount, vatRate: ratePct, vatDir: direction, hkdSector: 'goods', hkdDir: 'gross', hkdRelief: false },
     evalRes.snapshot,
     dateCtx
   ).vat;
@@ -221,17 +248,20 @@ function calculateVat(amountInput, rateInput = 8, dir = 'excl', options = {}) {
 
 function calculateHkd(amountInput, sectorInput = 'goods', dir = 'gross', applyRelief = false, options = {}) {
   const amount = clampAmount(amountInput, 0);
-  const rates = getHkdRates(sectorInput, applyRelief);
+  const evalDate = options.evaluationDate ?? DESCRIPTOR.LAW_META.effectiveFrom;
+  const period = evalDate < '2027-01-01' ? '2026' : '2027';
+  const rates = getHkdRates(sectorInput, applyRelief, evalDate);
   const direction = dir === 'net' ? 'net' : 'gross';
   const { evalRes, dateCtx } = evaluateStrictRaw({
+    period,
     mode: 'hkd',
     amount: String(amount),
     vatRate: String(VAT_RATES[0]),
     vatDir: 'excl',
     hkdSector: rates.sector,
     hkdDir: direction,
-    hkdRelief: rates.applyRelief,
-    evaluationDate: options.evaluationDate ?? DESCRIPTOR.LAW_META.effectiveFrom
+    hkdRelief: Boolean(applyRelief),
+    evaluationDate: evalDate
   }, options.now);
   if (!evalRes.actionsAllowed || !evalRes.snapshot) {
     return {
@@ -249,11 +279,12 @@ function calculateHkd(amountInput, sectorInput = 'goods', dir = 'gross', applyRe
       annualized: null,
       below2026ThresholdMonthly: null,
       below2026ThresholdDirect: null,
-      below2025ThresholdDirect: null
+      below2025ThresholdDirect: null,
+      above2027PitChoiceCapMonthly: null
     };
   }
   return projectSnapshotToLegacyShape(
-    { mode: 'hkd', amount, vatRate: VAT_RATES[0], vatDir: 'excl', hkdSector: rates.sector, hkdDir: direction, hkdRelief: rates.applyRelief },
+    { period, mode: 'hkd', amount, vatRate: VAT_RATES[0], vatDir: 'excl', hkdSector: rates.sector, hkdDir: direction, hkdRelief: Boolean(applyRelief) },
     evalRes.snapshot,
     dateCtx
   ).hkd;
@@ -261,11 +292,11 @@ function calculateHkd(amountInput, sectorInput = 'goods', dir = 'gross', applyRe
 
 function evaluateCalculation(input = {}, options = {}) {
   const cfg = normalizeConfig(input);
-  const hasExplicitDateOrClock = input?.evaluationDate !== undefined || options.evaluationDate !== undefined || options.now !== undefined;
+  const explicitEvalDate = input?.evaluationDate ?? options.evaluationDate ?? TAX_PERIODS[cfg.period];
   const { evalRes, dateCtx } = evaluateStrictRaw({
     ...cfg,
     amount: String(cfg.amount),
-    evaluationDate: input?.evaluationDate ?? options.evaluationDate ?? (hasExplicitDateOrClock ? undefined : DESCRIPTOR.LAW_META.effectiveFrom)
+    evaluationDate: explicitEvalDate
   }, options.now);
   if (!evalRes.actionsAllowed || !evalRes.snapshot) {
     return {
@@ -285,11 +316,13 @@ function evaluateCalculation(input = {}, options = {}) {
 if (typeof module !== 'undefined') {
   module.exports = {
     LAW_META,
+    TAX_PERIODS,
     needsLawReview,
     VAT_RATES,
     HKD_SECTORS,
     THRESHOLD_2025_VND,
     THRESHOLD_2026_VND,
+    THRESHOLD_2027_PIT_CHOICE_VND,
     MAX_VND,
     parseAmountMinorStrict,
     clampAmount,

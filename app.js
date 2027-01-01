@@ -26,9 +26,10 @@ const closeCopyFallbackBtn = el('closeCopyFallbackBtn');
 
 const DEFAULT_V2_STATE = Object.freeze({
   schemaVersion: 2,
+  period: '2027',
   mode: 'vat',
   amount: '10000000',
-  vatRate: 8,
+  vatRate: 10,
   vatDir: 'excl',
   hkdSector: 'goods',
   hkdDir: 'gross',
@@ -38,6 +39,7 @@ const DEFAULT_V2_STATE = Object.freeze({
 // P1-02B: Both validateV2 and v2ToConfig use the exact same strict parser `parseAmountMinorStrict`!
 function isValidV2State(s) {
   if (!s || typeof s !== 'object' || s.schemaVersion !== 2) return false;
+  if (s.period !== undefined && s.period !== '2027' && s.period !== '2026') return false;
   if (s.mode !== 'vat' && s.mode !== 'hkd') return false;
   if (!VAT_RATES.includes(Number(s.vatRate))) return false;
   if (s.vatDir !== 'excl' && s.vatDir !== 'incl') return false;
@@ -50,6 +52,7 @@ function isValidV2State(s) {
 function v2ToConfig(v2) {
   const amtCheck = parseAmountMinorStrict(v2?.amount);
   return normalizeConfig({
+    period: v2?.period,
     mode: v2?.mode,
     amount: amtCheck.ok ? amtCheck.value : Number(DEFAULT_V2_STATE.amount),
     vatRate: Number(v2?.vatRate),
@@ -63,6 +66,7 @@ function v2ToConfig(v2) {
 function configToV2(cfg) {
   return {
     schemaVersion: 2,
+    period: cfg.period === '2026' ? '2026' : '2027',
     mode: cfg.mode,
     amount: String(cfg.amount),
     vatRate: cfg.vatRate,
@@ -510,7 +514,11 @@ function render() {
   for (const btn of document.querySelectorAll('[data-mode]')) {
     btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.mode));
   }
+  for (const btn of document.querySelectorAll('[data-period]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.period === state.period));
+  }
 
+  const isHistorical = state.period === '2026';
   const isHkd = state.mode === 'hkd';
   el('vatGroup').hidden = isHkd;
   el('hkdGroup').hidden = !isHkd;
@@ -539,16 +547,23 @@ function render() {
     btn.setAttribute('aria-pressed', String(btn.dataset.sector === state.hkdSector));
   }
 
-  const goodsRates = getHkdRates('goods', state.hkdRelief);
-  const prodRates = getHkdRates('prod', state.hkdRelief);
-  const servRates = getHkdRates('service', state.hkdRelief);
+  const effectiveRelief = isHistorical && state.hkdRelief;
+  const goodsRates = getHkdRates('goods', effectiveRelief, state.period);
+  const prodRates = getHkdRates('prod', effectiveRelief, state.period);
+  const servRates = getHkdRates('service', effectiveRelief, state.period);
   el('sectorRateGoods').textContent = goodsRates.totalPct.toFixed(1) + '%';
   el('sectorRateProd').textContent = prodRates.totalPct.toFixed(1) + '%';
   el('sectorRateService').textContent = servRates.totalPct.toFixed(1) + '%';
-  el('sectorSubGoods').textContent = state.hkdRelief ? t.sectorGoodsRelief : t.sectorGoodsSub;
-  el('sectorSubProd').textContent = state.hkdRelief ? t.sectorProdRelief : t.sectorProdSub;
-  el('sectorSubService').textContent = state.hkdRelief ? t.sectorServiceRelief : t.sectorServiceSub;
-  el('hkdReliefBtn').setAttribute('aria-pressed', String(state.hkdRelief));
+  el('sectorSubGoods').textContent = effectiveRelief ? t.sectorGoodsRelief : t.sectorGoodsSub;
+  el('sectorSubProd').textContent = effectiveRelief ? t.sectorProdRelief : t.sectorProdSub;
+  el('sectorSubService').textContent = effectiveRelief ? t.sectorServiceRelief : t.sectorServiceSub;
+  const reliefBtn = el('hkdReliefBtn');
+  reliefBtn.disabled = !isHistorical;
+  reliefBtn.setAttribute('aria-pressed', String(effectiveRelief));
+  const reliefSpan = reliefBtn.querySelector('span');
+  if (reliefSpan) {
+    reliefSpan.textContent = isHistorical ? t.hkdReliefLabel : t.hkdReliefExpiredLabel;
+  }
 
   // Evaluate rawAmount strictly via CalculatorKit — NEVER bypass rawAmount!
   const domOk = isAmountInputDomValid();
@@ -565,7 +580,8 @@ function render() {
     return;
   }
 
-  const strictCheck = evaluateStrictRaw({ ...state, amount: String(parsedAmt.value) });
+  const evalDateForPeriod = isHistorical ? TAX_PERIODS['2026'] : undefined;
+  const strictCheck = evaluateStrictRaw({ ...state, amount: String(parsedAmt.value), evaluationDate: evalDateForPeriod });
   if (!strictCheck.evalRes.actionsAllowed || !strictCheck.evalRes.snapshot) {
     lastEval = null;
     const msg = strictCheck.evalRes.status === 'notApplicable' ? t.dateNotApplicableHint : t.amountInvalidHint;
@@ -581,11 +597,17 @@ function render() {
   setRetractedUi(false);
 
   el('traceRuleVal').textContent = evalRes.snapshot.ruleSetId + ' · ' + evalRes.snapshot.evaluationDate;
+  const statusPill = el('statusPill');
+  statusPill.classList.toggle('is-historical', isHistorical);
 
   if (!isHkd) {
     const v = evalRes.vat;
     el('heroLabel').textContent = v.direction === 'excl' ? t.heroVatExcl : t.heroVatIncl;
-    el('statusPill').textContent = v.ratePct === 8 ? t.pillVat8 : v.ratePct === 10 ? t.pillVat10 : t.pillVat5;
+    statusPill.textContent = v.ratePct === 8
+      ? t.pillVat8
+      : v.ratePct === 10
+        ? (isHistorical ? t.pillVat10Hist : t.pillVat10)
+        : t.pillVat5;
     el('heroOutput').textContent = formatVnd(v.direction === 'excl' ? v.total : v.preTax);
     el('heroSub').textContent = t.heroSubVat
       .replaceAll('{rate}', String(v.ratePct))
@@ -631,8 +653,10 @@ function render() {
 
     const hint = el('thresholdHint');
     const annualStr = formatVnd(h.annualized);
-    hint.textContent = (h.below2026ThresholdMonthly ? t.thresholdUnder : t.thresholdOver)
-      .replaceAll('{annual}', annualStr);
+    const tpl = h.below2026ThresholdMonthly
+      ? t.thresholdUnder
+      : (h.above2027PitChoiceCapMonthly ? t.thresholdOver10B : t.thresholdOver);
+    hint.textContent = tpl.replaceAll('{annual}', annualStr);
     hint.classList.toggle('is-over', !h.below2026ThresholdMonthly);
 
     el('traceFormulaVal').textContent = h.direction === 'gross'
@@ -650,9 +674,11 @@ function render() {
 }
 
 function buildSummaryText(evalRes, t) {
+  const periodLabel = state.period === '2026' ? '2025–2026' : '2027';
   if (state.mode === 'vat') {
     const v = evalRes.vat;
     return t.summaryVatTemplate
+      .replaceAll('{period}', periodLabel)
       .replaceAll('{rate}', String(v.ratePct))
       .replaceAll('{dir}', v.direction === 'excl' ? t.dirVatExcl : t.dirVatIncl)
       .replaceAll('{preTax}', formatVnd(v.preTax))
@@ -661,6 +687,7 @@ function buildSummaryText(evalRes, t) {
   }
   const h = evalRes.hkd;
   return t.summaryHkdTemplate
+    .replaceAll('{period}', periodLabel)
     .replaceAll('{sector}', sectorName(h.sector, t))
     .replaceAll('{pct}', String(h.totalPct))
     .replaceAll('{gross}', formatVnd(h.gross))
@@ -696,6 +723,18 @@ for (const btn of document.querySelectorAll('[data-mode]')) {
   btn.onclick = () => applyUserMutation({ nextOptions: { mode: btn.dataset.mode } });
 }
 
+for (const btn of document.querySelectorAll('[data-period]')) {
+  btn.onclick = () => {
+    const nextPeriod = btn.dataset.period === '2026' ? '2026' : '2027';
+    const nextOpts = { period: nextPeriod };
+    if (nextPeriod === '2027') {
+      if (state.vatRate === 8) nextOpts.vatRate = 10;
+      nextOpts.hkdRelief = false;
+    }
+    applyUserMutation({ nextOptions: nextOpts });
+  };
+}
+
 for (const btn of document.querySelectorAll('[data-dir]')) {
   btn.onclick = () => {
     const pick = btn.dataset.dir;
@@ -708,14 +747,24 @@ for (const btn of document.querySelectorAll('[data-dir]')) {
 }
 
 for (const btn of document.querySelectorAll('[data-vat]')) {
-  btn.onclick = () => applyUserMutation({ nextOptions: { vatRate: Number(btn.dataset.vat) } });
+  btn.onclick = () => {
+    const rate = Number(btn.dataset.vat);
+    const nextOpts = { vatRate: rate };
+    if (rate === 8 && state.period !== '2026') {
+      nextOpts.period = '2026';
+    }
+    applyUserMutation({ nextOptions: nextOpts });
+  };
 }
 
 for (const btn of document.querySelectorAll('[data-sector]')) {
   btn.onclick = () => applyUserMutation({ nextOptions: { hkdSector: btn.dataset.sector } });
 }
 
-el('hkdReliefBtn').onclick = () => applyUserMutation({ nextOptions: { hkdRelief: !state.hkdRelief } });
+el('hkdReliefBtn').onclick = () => {
+  if (state.period !== '2026') return;
+  applyUserMutation({ nextOptions: { hkdRelief: !state.hkdRelief } });
+};
 
 amountDownBtn.onclick = () => {
   const parsed = parseAmountMinorStrict(rawAmount);
